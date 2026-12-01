@@ -4,8 +4,8 @@
 ## Metadata
 
 - Category: API Security
-- OWASP: API1:2023
-- CWE: CWE-639 (potential mapping)
+- OWASP: API1:2023 (reviewed mapping)
+- CWE: CWE-639 (potential, conditional mapping)
 - Severity: Context-dependent
 - Status: Knowledge Base Entry
 - Tags: BOLA, IDOR, API, Authorization, Access Control
@@ -95,17 +95,19 @@ Each combination requires independent validation.
 
 ## 10. References
 
-- OWASP API Security Top 10 - API1:2023
-- CWE-639
-- CWE-862
-- CWE-863
+- [OWASP API Security Top 10 — API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/)
+- [CWE-639 — Authorization Bypass Through User-Controlled Key](https://cwe.mitre.org/data/definitions/639.html)
+- [CWE-862 — Missing Authorization](https://cwe.mitre.org/data/definitions/862.html)
+- [CWE-863 — Incorrect Authorization](https://cwe.mitre.org/data/definitions/863.html)
 
 ## 11. AI-OSF Classification
 
-- Skill: API Security
-- Related Skills: Authentication, Authorization
-- Confidence: Educational reference
-- Reusability: High
+- Category: API Security (reviewed; supported by the API1:2023 scope).
+- OWASP: API1:2023 (reviewed; API1 covers object-level authorization failures).
+- CWE: CWE-639, medium confidence, potential and conditional.
+- CWE rationale: CWE-639 fits cases where a user-controlled object key grants access to another user's record. BOLA is broader than direct-reference manipulation, so the engine keeps this CWE mapping conditional.
+- Review status: The OWASP mapping is reviewed. The CWE mapping is conditional on the concrete mechanism described by the report.
+- CWE-862 and CWE-863 are contextual references in this note; the registry does not suggest them automatically without case-specific evidence.
 ## Related Writeups
 
 ### Nextcloud Out-of-Office API — BOLA

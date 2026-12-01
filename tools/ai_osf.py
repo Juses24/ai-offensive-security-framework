@@ -16,6 +16,31 @@ def format_list(values):
     return ", ".join(str(format_value(value)) for value in values) or "None"
 
 
+def display_mapping(label, mapping):
+    """Print one Knowledge Base mapping with its review evidence."""
+    if mapping is None:
+        print(f"{label}: None")
+        return
+
+    print(
+        f"{label}: {mapping.value} "
+        f"[confidence={mapping.confidence}, status={mapping.status}, "
+        f"review={mapping.review_status}]"
+    )
+    print(f"  Rationale: {mapping.rationale}")
+    print(f"  References: {format_list(mapping.references)}")
+
+
+def display_mappings(label, mappings):
+    """Print a collection of Knowledge Base mappings with evidence."""
+    if not mappings:
+        print(f"{label}: None")
+        return
+
+    for mapping in mappings:
+        display_mapping(label, mapping)
+
+
 def display_result(result):
     finding = result.finding
     classification = result.classification
@@ -44,9 +69,9 @@ def display_result(result):
     knowledge = classification.knowledge_base
     print(f"Normalized vulnerabilities: "
           f"{format_list(classification.normalized_vulnerabilities)}")
-    print(f"Category: {format_value(knowledge.category)}")
-    print(f"OWASP: {format_list(knowledge.owasp)}")
-    print(f"CWE: {format_list(knowledge.cwe)}")
+    display_mappings("Category", knowledge.categories)
+    display_mappings("OWASP", knowledge.owasp)
+    display_mappings("CWE", knowledge.cwe)
 
     print("\n[Related Concepts]")
     print(format_list(classification.related_concepts))

@@ -30,6 +30,12 @@ def test_cli_processes_writeup_successfully():
     assert "Nextcloud Out-of-Office API BOLA" in result.stdout
     assert "Broken Object Level Authorization" in result.stdout
     assert "author_reported" in result.stdout
+    assert (
+        "CWE-639 [confidence=medium, status=potential, review=conditional]"
+        in result.stdout
+    )
+    assert "Rationale: Broken Object Level Authorization" in result.stdout
+    assert "cwe.mitre.org/data/definitions/639.html" in result.stdout
 
 
 def test_cli_handles_missing_writeup():

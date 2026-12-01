@@ -23,7 +23,13 @@ and reusable technical knowledge.
 ## Vulnerabilities
 
 ### API Security
-- BOLA / IDOR
+- BOLA: [research note](vulnerabilities/api/bola.md) and separate registry classification.
+- IDOR: registry classification; related to object-level authorization but not treated as a BOLA alias.
+- BFLA: separate registry classification; a dedicated Markdown research note is not yet present.
+
+Potential future API classifications include [Broken Authentication (API2:2023)](https://api-security.owasp.org/editions/2023/en/0xa2-broken-authentication/) and [Broken Object Property Level Authorization (API3:2023)](https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization/). They are not registry entries; mappings must be researched and reviewed before automatic suggestions are added.
+
+The classifier registry in `core/classification_engine.py` is the source of automatic suggestions. Each mapping records its rationale, source references, and review status. Registry classifications are separate from classifications written in a report.
 
 ### Web Security
 - To be added

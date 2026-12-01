@@ -34,18 +34,18 @@ The project is under active development. It does not currently scan targets, run
 | Validation | Required fields and types, endpoint method/path, severity, verification consistency, duplicate YAML key rejection, UTF-8/read errors |
 | Extraction | Vulnerability labels, affected endpoints, severity, impact, evidence, verification state, confidence, and source URL |
 | Classification | Exact alias matching for BOLA, IDOR, and BFLA; unknown labels remain unclassified |
-| Provenance | Original labels and source-declared references remain distinct from Knowledge Base suggestions |
-| Output | Structured Python result and human-readable CLI output |
+| Provenance | Original labels and source-declared references remain distinct from Knowledge Base suggestions; mappings carry rationale, source links, and review state |
+| Output | Structured Python result and human-readable CLI output with mapping evidence |
 
 The classifier uses explicit aliases, not fuzzy text similarity. The current mappings are:
 
-| Classification | Category | OWASP | CWE suggestion |
-|---|---|---|---|
-| BOLA | API Security | API1:2023 | CWE-639 (medium confidence, potential) |
-| IDOR | Access Control | A01:2025 | CWE-639 (medium confidence, potential) |
-| BFLA | Access Control | API5:2023 | CWE-285 (medium confidence, potential) |
+| Classification | Category | OWASP taxonomy | CWE suggestion | CWE review |
+|---|---|---|---|---|
+| BOLA | API Security | [API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/) | [CWE-639](https://cwe.mitre.org/data/definitions/639.html) (medium confidence, potential) | Conditional: only when a client-controlled object key is involved |
+| IDOR | Access Control | [A01:2025](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/) | [CWE-639](https://cwe.mitre.org/data/definitions/639.html) (medium confidence, potential) | Reviewed; A01:2025 is the general Web Top 10 taxonomy |
+| BFLA | Access Control | [API5:2023](https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/) | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) (medium confidence, potential) | Needs review: MITRE discourages CWE-285 for mapping real vulnerabilities because it is abstract |
 
-These are knowledge-base mappings, not claims that a writeup's finding was independently verified. BOLA, IDOR, and BFLA are represented separately; the engine does not infer one from another.
+Each registry mapping carries a rationale, authoritative source URL, and review status. The CLI displays this evidence with each suggestion. These are knowledge-base mappings, not claims that a writeup's finding was independently verified. BOLA, IDOR, and BFLA are represented separately; the engine does not infer one from another.
 
 ## How processing works
 
@@ -132,6 +132,7 @@ result = process_writeup(
 print(result.finding.title)
 print(result.classification.original_vulnerabilities)
 print(result.classification.normalized_vulnerabilities)
+print([item.value for item in result.classification.knowledge_base.categories])
 ```
 
 `process_writeup` raises `WriteupValidationError` when schema validation fails. The returned `PipelineResult` contains the parsed document, extracted finding, and classification result.
@@ -199,6 +200,8 @@ The following items are planned; they are not current capabilities:
 3. Improve structured reporting and vulnerability relationship analysis.
 4. Evaluate AI-assisted analysis and external integrations after their data boundaries, configuration, and review requirements are designed.
 
+[Broken Authentication (API2:2023)](https://api-security.owasp.org/editions/2023/en/0xa2-broken-authentication/) and [Broken Object Property Level Authorization (API3:2023)](https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization/) are candidate additions because they fit the existing Web/API research scope. They remain unclassified until their aliases, mapping rationale, CWE fit, and source references have been reviewed.
+
 No active target testing, autonomous attack execution, AI provider integration, or MCP integration is currently implemented.
 
 ## Responsible use
@@ -212,9 +215,10 @@ When documenting or later extending active testing capabilities, keep scope expl
 Contributions should keep behavior reproducible and claims traceable. Before opening a change:
 
 1. Keep classification aliases explicit and avoid similarity-based automatic matches.
-2. Preserve original report labels and keep source references separate from Knowledge Base suggestions.
-3. Include tests for behavior changes and update documentation when commands or capabilities change.
-4. Run `python -m pytest -v` and `git diff --check` from the repository root.
-5. Attribute external research and remove secrets or personal data from examples.
+2. Include a rationale, authoritative references, and a review status for each mapping; explain any context limits.
+3. Preserve original report labels and keep source references separate from Knowledge Base suggestions.
+4. Include tests for behavior changes and update documentation when commands or capabilities change.
+5. Run `python -m pytest -v` and `git diff --check` from the repository root.
+6. Attribute external research and remove secrets or personal data from examples.
 
 There is no separate contribution guide at this time.
