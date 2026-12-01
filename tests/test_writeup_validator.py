@@ -1,5 +1,6 @@
-
 from pathlib import Path
+
+import pytest
 
 from tools.writeup_validator import validate_writeup
 
@@ -181,3 +182,56 @@ def test_reports_invalid_utf8_as_validation_error(tmp_path: Path):
 
     assert len(errors) == 1
     assert errors[0].startswith("Unable to read writeup:")
+
+
+def test_accepts_explicit_evidence_provenance(tmp_path: Path):
+    writeup = VALID_WRITEUP.replace(
+        "---\n# Test Writeup",
+        'evidence_provenance:\n'
+        '  origin: "author_reported"\n'
+        '  observed_at: "2026-11-30T12:15:00Z"\n'
+        '  review_status: "reviewed"\n'
+        '  verification_status: "unverified"\n'
+        "---\n# Test Writeup\n\n# Technical Evidence\n\nReport evidence.\n",
+    )
+    file_path = tmp_path / "provenance.md"
+    file_path.write_text(writeup, encoding="utf-8")
+
+    assert validate_writeup(file_path) == []
+
+
+@pytest.mark.parametrize(
+    "provenance, expected",
+    [
+        ('origin: "ai_guess"', "Invalid evidence provenance origin"),
+        ('origin: "tool_output"\n  observed_at: "2026-11-30"', "timezone"),
+        ('origin: "tool_output"\n  observed_at: "not-a-date"', "ISO-8601"),
+        ('origin: "tool_output"\n  verification_status: "confirmed"', "Invalid evidence verification status"),
+        ('origin: "inference"\n  verification_status: "independently_verified"', "Inferred evidence cannot be marked independently verified"),
+        ('review_status: "reviewed"', "Invalid evidence provenance origin"),
+    ],
+)
+def test_rejects_invalid_evidence_provenance(tmp_path: Path, provenance, expected):
+    writeup = VALID_WRITEUP.replace(
+        "---\n# Test Writeup",
+        f"evidence_provenance:\n  {provenance}\n---\n# Test Writeup\n\n# Technical Evidence\n\nEvidence.\n",
+    )
+    file_path = tmp_path / "invalid-provenance.md"
+    file_path.write_text(writeup, encoding="utf-8")
+
+    errors = validate_writeup(file_path)
+
+    assert any(expected in error for error in errors)
+
+
+def test_provenance_requires_evidence_section_content(tmp_path: Path):
+    writeup = VALID_WRITEUP.replace(
+        "---\n# Test Writeup",
+        'evidence_provenance:\n  origin: "third_party"\n---\n# Test Writeup',
+    )
+    file_path = tmp_path / "missing-evidence.md"
+    file_path.write_text(writeup, encoding="utf-8")
+
+    errors = validate_writeup(file_path)
+
+    assert any("requires non-empty Technical Evidence" in error for error in errors)

@@ -8,6 +8,12 @@ from pathlib import Path
 
 import yaml
 
+from core.evidence import (
+    EVIDENCE_ORIGINS,
+    EVIDENCE_REVIEW_STATUSES,
+    EVIDENCE_VERIFICATION_STATUSES,
+    parse_aware_datetime,
+)
 from tools.writeup_parser import UniqueKeyLoader
 
 
@@ -159,6 +165,65 @@ def validate_writeup(path: Path) -> list[str]:
 
     if isinstance(writeup_id, str) and not writeup_id.strip():
         errors.append("Field 'id' cannot be empty")
+
+    # Optional provenance applies to the Markdown Technical Evidence section.
+    if "evidence_provenance" in metadata:
+        provenance = metadata["evidence_provenance"]
+        if not isinstance(provenance, dict):
+            errors.append("Field 'evidence_provenance' must be a mapping")
+        else:
+            unknown_fields = set(provenance) - {
+                "origin",
+                "observed_at",
+                "review_status",
+                "verification_status",
+            }
+            if unknown_fields:
+                errors.append(
+                    "Unknown evidence_provenance fields: "
+                    + ", ".join(sorted(str(field) for field in unknown_fields))
+                )
+            origin = provenance.get("origin")
+            if not isinstance(origin, str) or origin not in EVIDENCE_ORIGINS:
+                errors.append(f"Invalid evidence provenance origin: {origin!r}")
+            review_status = provenance.get("review_status", "unreviewed")
+            if (
+                not isinstance(review_status, str)
+                or review_status not in EVIDENCE_REVIEW_STATUSES
+            ):
+                errors.append(
+                    f"Invalid evidence review status: {review_status!r}"
+                )
+            evidence_status = provenance.get("verification_status", "unverified")
+            if (
+                not isinstance(evidence_status, str)
+                or evidence_status not in EVIDENCE_VERIFICATION_STATUSES
+            ):
+                errors.append(
+                    f"Invalid evidence verification status: {evidence_status!r}"
+                )
+            elif origin == "inference" and evidence_status == "independently_verified":
+                errors.append(
+                    "Inferred evidence cannot be marked independently verified"
+                )
+            if "observed_at" in provenance:
+                try:
+                    parse_aware_datetime(provenance["observed_at"])
+                except ValueError as exc:
+                    errors.append(f"Invalid evidence observed_at: {exc}")
+
+            body = content[match.end():]
+            evidence_match = re.search(
+                r"^#{1,6}\s+Technical Evidence\s*$"
+                r"(.*?)(?=^#{1,6}\s+|\Z)",
+                body,
+                re.MULTILINE | re.DOTALL | re.IGNORECASE,
+            )
+            if evidence_match is None or not evidence_match.group(1).strip():
+                errors.append(
+                    "Field 'evidence_provenance' requires non-empty "
+                    "Technical Evidence content"
+                )
 
     # 7. Validate nested fields
     for section, fields in NESTED_FIELDS.items():

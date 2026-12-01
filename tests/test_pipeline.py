@@ -1,3 +1,4 @@
+import hashlib
 import pytest
 
 from core.pipeline import (
@@ -85,6 +86,59 @@ def test_pipeline_processes_writeup(tmp_path):
         "Broken Object Level Authorization",
         "Insecure Direct Object Reference",
     ]
+    assert len(result.finding.evidence_items) == 1
+    evidence = result.finding.evidence_items[0]
+    assert evidence.finding_id == result.finding.writeup_id
+    assert evidence.source_reference.document_id == result.document.metadata["id"]
+    assert evidence.source_reference.locator == "body#Technical Evidence"
+    assert evidence.source_reference.external_url == result.finding.source_url
+    assert evidence.source_reference.document_sha256 == hashlib.sha256(
+        path.read_bytes()
+    ).hexdigest()
+    assert evidence.content == result.finding.evidence
+    assert evidence.verify_integrity()
+    assert evidence.origin is None
+    assert evidence.verification_status == "unverified"
+
+
+def test_pipeline_uses_only_explicit_evidence_provenance(tmp_path):
+    path = create_test_writeup(tmp_path)
+    content = path.read_text(encoding="utf-8")
+    content = content.replace(
+        'confidence: "medium"',
+        'confidence: "medium"\n'
+        'evidence_provenance:\n'
+        '  origin: "author_reported"\n'
+        '  observed_at: "2026-11-24T10:30:00Z"\n'
+        '  review_status: "reviewed"\n'
+        '  verification_status: "unverified"',
+    )
+    path.write_text(content, encoding="utf-8")
+
+    result = process_writeup(path)
+    item = result.finding.evidence_items[0]
+
+    assert item.origin == "author_reported"
+    assert item.observed_at.isoformat() == "2026-11-24T10:30:00+00:00"
+    assert item.review_status == "reviewed"
+    assert item.verification_status == "unverified"
+
+
+def test_finding_verification_does_not_implicitly_verify_evidence(tmp_path):
+    path = create_test_writeup(tmp_path)
+    content = path.read_text(encoding="utf-8").replace(
+        'status: "author_reported"',
+        'status: "independently_reproduced"',
+    ).replace(
+        "independently_reproduced: false",
+        "independently_reproduced: true",
+    )
+    path.write_text(content, encoding="utf-8")
+
+    result = process_writeup(path)
+
+    assert result.finding.verification_status == "independently_reproduced"
+    assert result.finding.evidence_items[0].verification_status == "unverified"
 
 
 def test_pipeline_preserves_source_classifications(tmp_path):

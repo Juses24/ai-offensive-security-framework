@@ -35,6 +35,14 @@ verification:
   status: "author_reported"
   independently_reproduced: false
 
+# Optional metadata for the Markdown Technical Evidence section.
+# Omit this block when provenance is not explicitly known.
+# evidence_provenance:
+#   origin: "author_reported" # author_reported | operator_observed | tool_output | third_party | inference
+#   observed_at: "2026-11-24T10:30:00Z" # ISO-8601 timestamp with timezone
+#   review_status: "unreviewed" # unreviewed | reviewed | rejected
+#   verification_status: "unverified" # unverified | independently_verified | disputed
+
 confidence: "medium"
 
 intelligence:

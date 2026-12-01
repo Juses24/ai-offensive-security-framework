@@ -33,6 +33,7 @@ The project is under active development. It does not currently scan targets, run
 | Writeup input | Markdown files with YAML Front Matter |
 | Validation | Required fields and types, endpoint method/path, severity, verification consistency, duplicate YAML key rejection, UTF-8/read errors |
 | Extraction | Vulnerability labels, affected endpoints, severity, impact, evidence, verification state, confidence, and source URL |
+| Evidence provenance | Stable evidence IDs, source-section locators, source-document and content SHA-256 digests; optional explicit origin, observation time, review and evidence verification state |
 | Classification | Exact alias matching for BOLA, IDOR, and BFLA; unknown labels remain unclassified |
 | Provenance | Original labels and source-declared references remain distinct from Knowledge Base suggestions; mappings carry rationale, source links, and review state |
 | Output | Structured Python result and human-readable CLI output with mapping evidence |
@@ -50,6 +51,20 @@ Each registry mapping carries a rationale, authoritative source URL, and review 
 ## How processing works
 
 The command-line interface calls the same pipeline exposed by the Python API. The pipeline validates the input, parses its Front Matter and body, extracts a finding, then classifies recognized labels.
+
+When a writeup contains non-empty `Technical Evidence`, AI-OSF creates an immutable evidence item linked to the finding and source document. Its ID is deterministic for the writeup ID and section locator. The model stores a content digest and a digest of the original Markdown bytes; integrity checks detect content changes but do not establish that a claim is true. Legacy writeups remain valid: absent provenance is represented as `origin=None`, `unreviewed`, and `unverified`; no observation time or origin is inferred.
+
+New writeups may explicitly describe the evidence section in Front Matter:
+
+```yaml
+evidence_provenance:
+  origin: "author_reported" # author_reported | operator_observed | tool_output | third_party | inference
+  observed_at: "2026-11-24T10:30:00Z" # timezone required
+  review_status: "unreviewed" # unreviewed | reviewed | rejected
+  verification_status: "unverified" # unverified | independently_verified | disputed
+```
+
+These are declarations supplied by the writeup author or operator; AI-OSF does not independently validate their truth. In particular, `inference` remains an inference and does not become an observation because it has a hash.
 
 ```mermaid
 flowchart LR

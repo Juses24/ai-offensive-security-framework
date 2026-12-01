@@ -59,6 +59,27 @@ def display_result(result):
         f"{finding.independently_reproduced}"
     )
 
+    print("\n[Evidence]")
+    if not finding.evidence_items:
+        print("None")
+    for item in finding.evidence_items:
+        print(f"Evidence ID: {item.evidence_id}")
+        print(f"Type: {item.evidence_type}")
+        print(f"Declared origin: {item.origin or 'unspecified'}")
+        print(f"Evidence verification state: {item.verification_status}")
+        print(f"Evidence review state: {item.review_status}")
+        print(f"Content SHA-256: {item.content_sha256}")
+        print(
+            "Source: "
+            f"{item.source_reference.document_id}"
+            f"#{item.source_reference.locator}"
+        )
+        print(f"Source document SHA-256: {item.source_reference.document_sha256}")
+        if item.source_reference.external_url:
+            print(f"External source: {item.source_reference.external_url}")
+        if item.observed_at is not None:
+            print(f"Observed at: {item.observed_at.isoformat()}")
+
     print("\n[Source Report]")
     source = classification.source_report
     print(f"Category: {source.category}")

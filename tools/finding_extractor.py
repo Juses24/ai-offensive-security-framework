@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.evidence import EvidenceItem, EvidenceProvenance, SourceReference
 from tools.writeup_parser import WriteupDocument
 
 
@@ -27,6 +28,7 @@ class Finding:
     independently_reproduced: bool = False
     confidence: str = "unknown"
     source_url: str | None = None
+    evidence_items: list[EvidenceItem] = field(default_factory=list)
 
 
 def extract_section(body: str, heading: str) -> str:
@@ -90,18 +92,55 @@ def extract_finding(document: WriteupDocument) -> Finding:
     if not isinstance(independently_reproduced, bool):
         independently_reproduced = False
 
+    writeup_id = str(metadata.get("id", ""))
+    technical_evidence = extract_section(document.body, "Technical Evidence")
+    provenance_data = metadata.get("evidence_provenance")
+    provenance = None
+    if isinstance(provenance_data, dict):
+        provenance = EvidenceProvenance(
+            origin=provenance_data["origin"],
+            observed_at=provenance_data.get("observed_at"),
+            review_status=provenance_data.get("review_status", "unreviewed"),
+            verification_status=provenance_data.get(
+                "verification_status", "unverified"
+            ),
+        )
+
+    source_url = source.get("url")
+    source_reference_url = (
+        source_url if isinstance(source_url, str) and source_url.strip() else None
+    )
+    evidence_items = []
+    if technical_evidence:
+        source_reference = SourceReference(
+            document_id=writeup_id,
+            locator="body#Technical Evidence",
+            document_sha256=document.source_sha256,
+            external_url=source_reference_url,
+        )
+        evidence_items.append(
+            EvidenceItem.create(
+                finding_id=writeup_id,
+                evidence_type="technical_evidence",
+                content=technical_evidence,
+                source_reference=source_reference,
+                provenance=provenance,
+            )
+        )
+
     return Finding(
-        writeup_id=str(metadata.get("id", "")),
+        writeup_id=writeup_id,
         title=str(metadata.get("title", "")),
         vulnerabilities=list(vulnerabilities),
         endpoints=endpoints,
         severity=str(severity.get("value", "unknown")),
         impact=extract_section(document.body, "Impact Analysis"),
-        evidence=extract_section(document.body, "Technical Evidence"),
+        evidence=technical_evidence,
         verification_status=str(
             verification.get("status", "unknown")
         ),
         independently_reproduced=independently_reproduced,
         confidence=str(metadata.get("confidence", "unknown")),
         source_url=source.get("url"),
+        evidence_items=evidence_items,
     )

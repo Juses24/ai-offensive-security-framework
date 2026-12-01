@@ -30,6 +30,10 @@ def test_cli_processes_writeup_successfully():
     assert "Nextcloud Out-of-Office API BOLA" in result.stdout
     assert "Broken Object Level Authorization" in result.stdout
     assert "author_reported" in result.stdout
+    assert "[Evidence]" in result.stdout
+    assert "Declared origin: unspecified" in result.stdout
+    assert "Content SHA-256:" in result.stdout
+    assert "Source document SHA-256:" in result.stdout
     assert (
         "CWE Conditional Candidates: CWE-639 [confidence=medium, status=potential, review=conditional]"
         in result.stdout

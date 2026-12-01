@@ -1,6 +1,7 @@
 
 #!/usr/bin/env python3
 
+import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,6 +52,7 @@ class WriteupDocument:
     path: Path
     metadata: dict[str, Any]
     body: str
+    source_sha256: str | None = None
 
 
 def parse_writeup(path: Path) -> WriteupDocument:
@@ -65,7 +67,8 @@ def parse_writeup(path: Path) -> WriteupDocument:
         raise WriteupParseError(f"File not found: {path}")
 
     try:
-        content = path.read_text(encoding="utf-8")
+        source_bytes = path.read_bytes()
+        content = source_bytes.decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise WriteupParseError(
             f"Unable to read writeup: {exc}"
@@ -97,5 +100,6 @@ def parse_writeup(path: Path) -> WriteupDocument:
         path=path,
         metadata=metadata,
         body=body,
+        source_sha256=hashlib.sha256(source_bytes).hexdigest(),
     )
 
