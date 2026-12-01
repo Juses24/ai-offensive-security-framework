@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">AI-OSF logo mark</title>
+  <desc id="desc">An original geometric shield containing an abstract A-shaped signal path and connected nodes, representing offensive security research and structured intelligence.</desc>
+  <defs>
+    <linearGradient id="edge" x1="120" y1="110" x2="520" y2="530" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#65E6FF"/>
+      <stop offset="1" stop-color="#8B7CFF"/>
+    </linearGradient>
+    <linearGradient id="signal" x1="210" y1="190" x2="430" y2="450" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7CF7D4"/>
+      <stop offset="1" stop-color="#55B9FF"/>
+    </linearGradient>
+    <filter id="glow" x="70" y="65" width="500" height="510" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="13" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.20 0 0 0 0 0.72 0 0 0 0 1 0 0 0 0.28 0"/>
+      <feBlend in="SourceGraphic"/>
+    </filter>
+  </defs>
+  <path d="M320 66 520 145V302c0 126-82 218-200 272C202 520 120 428 120 302V145L320 66Z"
+        stroke="url(#edge)" stroke-width="18" stroke-linejoin="round" filter="url(#glow)"/>
+  <path d="M320 142 433 424H373L320 289 267 424H207L320 142Z"
+        stroke="url(#signal)" stroke-width="22" stroke-linejoin="round"/>
+  <path d="M251 347H389" stroke="#E8F7FF" stroke-width="17" stroke-linecap="round"/>
+  <path d="M320 142V108M207 424H170M433 424H470" stroke="#65E6FF" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="320" cy="108" r="17" fill="#7CF7D4"/>
+  <circle cx="170" cy="424" r="17" fill="#65E6FF"/>
+  <circle cx="470" cy="424" r="17" fill="#8B7CFF"/>
+  <circle cx="320" cy="347" r="10" fill="#F4FBFF"/>
+</svg>

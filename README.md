@@ -1,301 +1,220 @@
-# AI Offensive Security Framework (AI-OSF)
+<div align="center">
+  <img src="assets/ai-osf-mark.svg" alt="AI-OSF geometric shield logo" width="148">
+  <h1>AI Offensive Security Framework</h1>
+  <p><strong>Structured security research. Traceable findings. Explicit classifications.</strong></p>
+  <p>A Python research framework for organizing vulnerability knowledge and processing security writeups.</p>
+</div>
 
-**An extensible framework for offensive security research, vulnerability analysis, and bug bounty intelligence.**
+---
 
-AI-OSF is an experimental Python-based framework designed to help penetration testers and security researchers organize vulnerability knowledge, process technical writeups, and build structured security intelligence.
+AI-OSF currently provides a deterministic workflow for validating Markdown writeups, extracting structured findings, and mapping known vulnerability labels to knowledge-base suggestions. It preserves the report's original labels and classifications separately from AI-OSF's own mappings.
 
-The project is being developed incrementally, with an emphasis on deterministic processing, traceable results, modular architecture, and evidence-based vulnerability assessment.
+The project is under active development. It does not currently scan targets, run penetration tests, or provide AI-driven analysis.
 
-## Project Objectives
+## Contents
 
-- Support Web and API security research.
-- Organize vulnerability intelligence and technical writeups.
-- Extract structured findings from security reports.
-- Map vulnerabilities to OWASP categories and CWE references.
-- Identify relationships between vulnerability types.
-- Build reusable security methodologies and research skills.
-- Preserve the distinction between reported information and independently verified findings.
-- Establish a foundation for future AI-assisted security analysis.
+- [Current capabilities](#current-capabilities)
+- [How processing works](#how-processing-works)
+- [Quick start](#quick-start)
+- [Install](#install)
+- [Use the CLI](#use-the-cli)
+- [Use the Python API](#use-the-python-api)
+- [Knowledge base](#knowledge-base)
+- [Project layout](#project-layout)
+- [Tests and CI](#tests-and-ci)
+- [Roadmap](#roadmap)
+- [Responsible use](#responsible-use)
+- [Contributing](#contributing)
 
-## Architecture
+## Current capabilities
 
-The current processing workflow follows four independent stages:
-
-```text
-Markdown Writeup
-       |
-       v
-  Writeup Parser
-       |
-       v
- Finding Extractor
-       |
-       v
- Classification Engine
-       |
-       v
-  Pipeline Result
-       |
-       v
-     CLI
-```
-
-Each component has a specific responsibility:
-
-| Component | Responsibility |
+| Area | Available now |
 |---|---|
-| Writeup Parser | Reads Markdown writeups, extracts YAML Front Matter and validates its structure. |
-| Finding Extractor | Converts writeup information into structured security findings. |
-| Classification Engine | Normalizes vulnerability labels and maps known vulnerabilities against the knowledge base. |
-| Pipeline | Coordinates parsing, extraction, and classification. |
-| CLI | Provides a command-line interface for processing writeups. |
-| Writeup Validator | Checks writeup metadata, required fields, endpoints, severity, and verification information. |
+| Writeup input | Markdown files with YAML Front Matter |
+| Validation | Required fields and types, endpoint method/path, severity, verification consistency, duplicate YAML key rejection, UTF-8/read errors |
+| Extraction | Vulnerability labels, affected endpoints, severity, impact, evidence, verification state, confidence, and source URL |
+| Classification | Exact alias matching for BOLA, IDOR, and BFLA; unknown labels remain unclassified |
+| Provenance | Original labels and source-declared references remain distinct from Knowledge Base suggestions |
+| Output | Structured Python result and human-readable CLI output |
 
-## Project Structure
+The classifier uses explicit aliases, not fuzzy text similarity. The current mappings are:
 
-```text
-ai-offensive-security-framework/
-├── agents/
-├── config/
-├── core/
-│   ├── classification_engine.py
-│   └── pipeline.py
-├── data/
-├── integrations/
-│   └── mcp/
-├── knowledge/
-│   ├── bug_bounty/
-│   │   ├── api/
-│   │   ├── authentication/
-│   │   ├── authorization/
-│   │   ├── business_logic/
-│   │   └── web/
-│   ├── cves/
-│   ├── exploitation/
-│   │   ├── chains/
-│   │   └── payloads/
-│   ├── methodologies/
-│   ├── owasp/
-│   ├── vulnerabilities/
-│   │   ├── api/
-│   │   └── web/
-│   └── writeups/
-│       ├── bugcrowd/
-│       ├── hackerone/
-│       ├── htb/
-│       ├── personal_research/
-│       └── WRITEUP_TEMPLATE.md
-├── skills/
-│   ├── api/
-│   ├── authentication/
-│   ├── authorization/
-│   ├── web/
-│   └── webapi/
-├── tests/
-│   ├── test_classification_engine.py
-│   ├── test_cli.py
-│   ├── test_finding_extractor.py
-│   ├── test_pipeline.py
-│   ├── test_writeup_parser.py
-│   └── test_writeup_validator.py
-├── tools/
-│   ├── ai_osf.py
-│   ├── finding_extractor.py
-│   ├── writeup_parser.py
-│   └── writeup_validator.py
-├── .github/
-│   └── workflows/
-│       └── tests.yml
-├── requirements.txt
-└── README.md
+| Classification | Category | OWASP | CWE suggestion |
+|---|---|---|---|
+| BOLA | API Security | API1:2023 | CWE-639 (medium confidence, potential) |
+| IDOR | Access Control | A01:2025 | CWE-639 (medium confidence, potential) |
+| BFLA | Access Control | API5:2023 | CWE-285 (medium confidence, potential) |
+
+These are knowledge-base mappings, not claims that a writeup's finding was independently verified. BOLA, IDOR, and BFLA are represented separately; the engine does not infer one from another.
+
+## How processing works
+
+The command-line interface calls the same pipeline exposed by the Python API. The pipeline validates the input, parses its Front Matter and body, extracts a finding, then classifies recognized labels.
+
+```mermaid
+flowchart LR
+    MD[Markdown writeup] --> CLI[CLI or Python API]
+    CLI --> PIPE[Processing pipeline]
+    PIPE --> VAL[Writeup validator]
+    VAL --> PARSE[Writeup parser]
+    PARSE --> EXT[Finding extractor]
+    EXT --> CLASS[Classification engine]
+    CLASS --> RESULT[Pipeline result]
+    REG[(Explicit vulnerability registry)] --> CLASS
+    SRC[Source report references] --> RESULT
+    KB[Knowledge Base suggestions] --> RESULT
 ```
 
-## Implemented Features
+`Source report` values come from the writeup. `Knowledge Base` values come from the in-code registry. The Markdown knowledge entries are curated reference material; the classifier does not load or derive mappings from those Markdown files.
 
-### 1. Structured Writeup Processing
+## Quick start
 
-AI-OSF supports Markdown security writeups using YAML Front Matter.
+From a shell with Python 3.14 installed (the version used by the current CI workflow):
 
-The writeup structure captures information such as:
+```bash
+git clone https://github.com/Juses24/ai-offensive-security-framework.git
+cd ai-offensive-security-framework
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m tools.ai_osf process knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
+```
 
-- Writeup ID and title.
-- Source platform and target.
-- Affected endpoints.
-- Vulnerability classifications.
-- OWASP and CWE references.
-- Severity.
-- Verification status.
-- Technical evidence and impact.
+On Windows PowerShell, activate the environment with:
 
-### 2. Writeup Parser
+```powershell
+.venv\Scripts\Activate.ps1
+```
 
-The parser extracts structured metadata and Markdown content.
+The sample writeup is an analysis of a public report. Its technical claims are marked as author-reported and have not been independently reproduced by AI-OSF.
 
-It also handles invalid YAML, missing Front Matter, duplicate YAML keys, missing files, and invalid UTF-8 input.
+## Install
 
-### 3. Finding Extractor
+AI-OSF is currently run from a source checkout. The repository does not define a package installer or publish release artifacts.
 
-The extractor converts parsed writeups into structured findings.
+Create and activate a virtual environment, then install the dependencies declared by `requirements.txt`:
 
-It captures vulnerability labels, affected endpoints, severity, impact, evidence, verification status, confidence, and source references.
+```bash
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
 
-### 4. Classification Engine
+The current GitHub Actions workflow runs the test suite on Python 3.14. Other Python versions have not been established as supported by project CI.
 
-The initial classification engine uses a deterministic, rule-based registry.
+## Use the CLI
 
-Current functionality includes:
+Process and classify a writeup:
 
-- BOLA, IDOR, and BFLA recognition as distinct classifications.
-- Vulnerability name normalization.
-- OWASP and CWE knowledge-base mappings.
-- Related vulnerability concepts.
-- Preservation of original vulnerability labels.
+```bash
+python -m tools.ai_osf process knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
+```
 
-The registry maps BOLA to OWASP API1:2023 and CWE-639, and BFLA to OWASP API5:2023 and CWE-285. IDOR remains independently classified and is not automatically treated as BOLA. CWE mappings are knowledge-base suggestions with confidence and status metadata.
+Validate a writeup without running extraction or classification:
 
-Original report classifications are kept separate from AI-OSF knowledge-base suggestions. Suggested mappings are not presented as independently verified facts.
+```bash
+python -m tools.writeup_validator knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
+```
 
-### 5. Processing Pipeline
+The processing command prints finding fields, source-report classifications, Knowledge Base suggestions, and related concepts. Validation errors are reported in the terminal and return a non-zero exit status.
 
-The pipeline coordinates the following components:
+## Use the Python API
 
 ```python
 from pathlib import Path
+
 from core.pipeline import process_writeup
 
 result = process_writeup(
     Path("knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md")
 )
+
+print(result.finding.title)
+print(result.classification.original_vulnerabilities)
+print(result.classification.normalized_vulnerabilities)
 ```
 
-The result contains:
+`process_writeup` raises `WriteupValidationError` when schema validation fails. The returned `PipelineResult` contains the parsed document, extracted finding, and classification result.
 
-- The parsed writeup document.
-- The extracted finding.
-- The classification result.
+## Knowledge base
 
-### 6. Command-Line Interface
+The current knowledge base combines Markdown research references with a small deterministic classification registry in `core/classification_engine.py`.
 
-AI-OSF provides a CLI for processing security writeups.
-
-Example:
-
-```bash
-python -m tools.ai_osf process \
-knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
+```text
+knowledge/
+├── README.md
+├── vulnerabilities/
+│   └── api/
+│       └── bola.md
+└── writeups/
+    ├── WRITEUP_TEMPLATE.md
+    └── hackerone/
+        └── nextcloud-out-of-office-bola.md
 ```
 
-The CLI displays the extracted finding, original report classifications, AI-OSF knowledge-base mappings, and related concepts.
+- `knowledge/vulnerabilities/` contains reusable vulnerability notes.
+- `knowledge/writeups/` contains the writeup template and sourced case studies.
+- `skills/` contains research guidance; the current web/API skill is at [`skills/webapi/SKILL.md`](skills/webapi/SKILL.md).
+- The registry contains only explicit aliases and mappings. A Markdown note does not automatically add a classifier entry.
 
-## Installation
+When adding research, retain source attribution, distinguish author-reported from independently reproduced information, remove secrets and personal data, and label hypotheses clearly.
 
-Clone the repository:
+## Project layout
 
-```bash
-git clone https://github.com/Juses24/ai-offensive-security-framework.git
-
-cd ai-offensive-security-framework
+```text
+.
+├── agents/                       # Reserved for future agent modules
+├── assets/ai-osf-mark.svg        # Project mark used above
+├── core/
+│   ├── classification_engine.py  # Exact alias registry and result models
+│   └── pipeline.py               # Validation, parsing, extraction, classification
+├── integrations/                 # Integration package placeholder
+├── knowledge/                    # Research notes and writeups
+├── skills/                       # Security research guidance
+├── tests/                        # Automated test suite
+├── tools/
+│   ├── ai_osf.py                 # CLI entry point
+│   ├── finding_extractor.py
+│   ├── writeup_parser.py
+│   └── writeup_validator.py
+└── .github/workflows/tests.yml   # CI test workflow
 ```
 
-Create a virtual environment:
+## Tests and CI
 
-```bash
-python -m venv .venv
-```
-
-Activate it:
-
-**Linux / Kali Linux**
-
-```bash
-source .venv/bin/activate
-```
-
-**Windows**
-
-```powershell
-.venv\Scripts\activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-## Running Tests
-
-Run the complete test suite:
+Run the test suite from the repository root:
 
 ```bash
 python -m pytest -v
 ```
 
-The current test suite covers:
+The tests cover parsing, validation, extraction, classification, pipeline behavior, and CLI outcomes. The [GitHub Actions workflow](.github/workflows/tests.yml) runs `python -m pytest -v` on pushes and pull requests targeting `main`, and supports manual dispatch.
 
-- Writeup validation.
-- YAML and Markdown parsing.
-- Finding extraction.
-- Vulnerability classification.
-- Pipeline integration.
-- CLI execution and error handling.
+## Roadmap
 
-**Current development milestone: 39 passing tests.**
+The following items are planned; they are not current capabilities:
 
-GitHub Actions is also configured to execute the automated test suite.
+1. Expand the classification registry through explicit, reviewed mappings with focused tests.
+2. Define a versioned knowledge-entry schema and contribution guidance.
+3. Improve structured reporting and vulnerability relationship analysis.
+4. Evaluate AI-assisted analysis and external integrations after their data boundaries, configuration, and review requirements are designed.
 
-## Development Roadmap
+No active target testing, autonomous attack execution, AI provider integration, or MCP integration is currently implemented.
 
-| Component | Status |
-|---|---|
-| Initial project structure | Completed |
-| Knowledge base foundation | In progress |
-| Writeup template and validation | Implemented |
-| Writeup parser and validation consistency | Implemented; duplicate YAML keys are rejected by both |
-| Finding extractor | Implemented |
-| Classification engine | Initial deterministic registry for BOLA, IDOR, and BFLA |
-| Processing pipeline | Implemented and tested |
-| Command-line interface | Initial implementation |
-| Expand classification coverage with explicit, reviewed mappings | Next |
-| Knowledge base schema and contribution guidance | Planned |
-| Intelligence Engine and vulnerability relationship analysis | Planned |
-| AI-assisted analysis | Planned |
-| MCP integrations and specialized security agents | Planned |
+## Responsible use
 
-## Technology Stack
+AI-OSF currently processes local writeups and bundled research material; it does not execute security tests against targets. Use findings and research workflows only for systems and data you are authorized to assess.
 
-- Python
-- PyYAML
-- pytest
-- Kali Linux
-- Git and GitHub
-- GitHub Actions
+When documenting or later extending active testing capabilities, keep scope explicit, use controlled accounts and test data, avoid destructive actions, preserve operation logs, and require human approval for testing activity. Never include credentials, tokens, private data, or other secrets in writeups or commits.
 
-**Future integrations:** OpenAI API and Model Context Protocol (MCP).
+## Contributing
 
-These integrations are planned and are not required by the current processing pipeline.
+Contributions should keep behavior reproducible and claims traceable. Before opening a change:
 
-## Responsible Use
+1. Keep classification aliases explicit and avoid similarity-based automatic matches.
+2. Preserve original report labels and keep source references separate from Knowledge Base suggestions.
+3. Include tests for behavior changes and update documentation when commands or capabilities change.
+4. Run `python -m pytest -v` and `git diff --check` from the repository root.
+5. Attribute external research and remove secrets or personal data from examples.
 
-AI-OSF is intended for:
-
-- Authorized penetration testing.
-- Security research.
-- Educational environments and labs.
-- Legitimate bug bounty programs.
-
-All active security testing must remain within explicitly authorized scope.
-
-Human approval and oversight are required for security testing activities. The framework must not be used to access systems or data without authorization.
-
-## Project Status
-
-**Active Development — Foundation and Processing Pipeline**
-
-The current version establishes a deterministic foundation for structured security writeup processing and vulnerability classification.
-
-Future development will focus on expanding the knowledge base, improving vulnerability intelligence, and progressively introducing AI-assisted capabilities.
-
-## License
-
-License to be defined.
+There is no separate contribution guide at this time.
