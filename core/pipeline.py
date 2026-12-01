@@ -30,7 +30,11 @@ class PipelineResult:
     classification: ClassificationResult
 
 
-def process_writeup(path: Path) -> PipelineResult:
+def process_writeup(
+    path: Path,
+    *,
+    case_evidence: set[str] | frozenset[str] | tuple[str, ...] = (),
+) -> PipelineResult:
     """
     Process a Markdown writeup through the AI-OSF pipeline.
 
@@ -50,6 +54,7 @@ def process_writeup(path: Path) -> PipelineResult:
     classification = classify_finding(
         finding,
         document.metadata.get("classification"),
+        case_evidence=case_evidence,
     )
 
     return PipelineResult(

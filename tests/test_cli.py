@@ -31,9 +31,11 @@ def test_cli_processes_writeup_successfully():
     assert "Broken Object Level Authorization" in result.stdout
     assert "author_reported" in result.stdout
     assert (
-        "CWE-639 [confidence=medium, status=potential, review=conditional]"
+        "CWE Conditional Candidates: CWE-639 [confidence=medium, status=potential, review=conditional]"
         in result.stdout
     )
+    assert "CWE Suggestions: None" in result.stdout
+    assert "CWE References (not suggestions): None" in result.stdout
     assert "Rationale: Broken Object Level Authorization" in result.stdout
     assert "cwe.mitre.org/data/definitions/639.html" in result.stdout
 

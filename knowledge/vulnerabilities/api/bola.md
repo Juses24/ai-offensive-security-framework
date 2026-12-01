@@ -105,8 +105,8 @@ Each combination requires independent validation.
 - Category: API Security (reviewed; supported by the API1:2023 scope).
 - OWASP: API1:2023 (reviewed; API1 covers object-level authorization failures).
 - CWE: CWE-639, medium confidence, potential and conditional.
-- CWE rationale: CWE-639 fits cases where a user-controlled object key grants access to another user's record. BOLA is broader than direct-reference manipulation, so the engine keeps this CWE mapping conditional.
-- Review status: The OWASP mapping is reviewed. The CWE mapping is conditional on the concrete mechanism described by the report.
+- CWE rationale: CWE-639 applies when authorization is bypassed through a user-controlled key. BOLA is broader than this mechanism, so the engine exposes CWE-639 only as a conditional candidate until structured `user_controlled_object_key` evidence is provided.
+- Review status: The OWASP mapping is reviewed. CWE-639 remains conditional; after explicit case evidence it can be emitted as a potential suggestion while retaining its conditional review state.
 - CWE-862 and CWE-863 are contextual references in this note; the registry does not suggest them automatically without case-specific evidence.
 ## Related Writeups
 

@@ -29,7 +29,7 @@ and reusable technical knowledge.
 
 Potential future API classifications include [Broken Authentication (API2:2023)](https://api-security.owasp.org/editions/2023/en/0xa2-broken-authentication/) and [Broken Object Property Level Authorization (API3:2023)](https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization/). They are not registry entries; mappings must be researched and reviewed before automatic suggestions are added.
 
-The classifier registry in `core/classification_engine.py` is the source of automatic suggestions. Each mapping records its rationale, source references, and review status. Registry classifications are separate from classifications written in a report.
+The classifier registry in `core/classification_engine.py` is the source of automatic suggestions. Each mapping records its rationale, source references, and review status. Registry classifications are separate from classifications written in a report. Results distinguish CWE suggestions, conditional candidates, and reference-only entries. CWE-639 requires explicit `user_controlled_object_key` case evidence before it is promoted from candidate to suggestion; BFLA's CWE-285 is reference-only.
 
 ### Web Security
 - To be added

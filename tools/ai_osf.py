@@ -71,7 +71,9 @@ def display_result(result):
           f"{format_list(classification.normalized_vulnerabilities)}")
     display_mappings("Category", knowledge.categories)
     display_mappings("OWASP", knowledge.owasp)
-    display_mappings("CWE", knowledge.cwe)
+    display_mappings("CWE Suggestions", knowledge.cwe)
+    display_mappings("CWE Conditional Candidates", knowledge.conditional_cwe)
+    display_mappings("CWE References (not suggestions)", knowledge.reference_only_cwe)
 
     print("\n[Related Concepts]")
     print(format_list(classification.related_concepts))

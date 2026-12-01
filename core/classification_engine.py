@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 
+import re
 from dataclasses import dataclass, field
-from typing import Literal, TypedDict
+from types import MappingProxyType
+from typing import Literal, Mapping, TypedDict
+from urllib.parse import urlsplit
 
 from tools.finding_extractor import Finding
 
 
 MappingConfidence = Literal["low", "medium", "high"]
-MappingStatus = Literal["suggested", "potential"]
+MappingStatus = Literal["suggested", "potential", "reference_only"]
 MappingReviewStatus = Literal["reviewed", "conditional", "needs_review"]
+CASE_EVIDENCE_FACTS = frozenset({"user_controlled_object_key"})
 
 
 @dataclass(frozen=True)
@@ -21,6 +25,7 @@ class RegistryMapping:
     rationale: str
     references: tuple[str, ...]
     review_status: MappingReviewStatus
+    required_evidence: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -33,6 +38,8 @@ class VulnerabilityDefinition:
     owasp: RegistryMapping | None
     cwe: tuple[RegistryMapping, ...]
     related_concepts: tuple[str, ...]
+    conditional_cwe: tuple[RegistryMapping, ...] = ()
+    reference_only_cwe: tuple[RegistryMapping, ...] = ()
 
 
 class VulnerabilityMatch(TypedDict):
@@ -49,6 +56,7 @@ class ClassificationMapping:
     rationale: str = ""
     references: tuple[str, ...] = ()
     review_status: MappingReviewStatus = "needs_review"
+    required_evidence: tuple[str, ...] = ()
 
 
 @dataclass
@@ -69,6 +77,8 @@ class KnowledgeBaseClassification:
     categories: list[ClassificationMapping] = field(default_factory=list)
     owasp: list[ClassificationMapping] = field(default_factory=list)
     cwe: list[ClassificationMapping] = field(default_factory=list)
+    conditional_cwe: list[ClassificationMapping] = field(default_factory=list)
+    reference_only_cwe: list[ClassificationMapping] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.category is not None and not self.categories:
@@ -117,7 +127,7 @@ CWE_285_REFERENCE = "https://cwe.mitre.org/data/definitions/285.html"
 CWE_639_REFERENCE = "https://cwe.mitre.org/data/definitions/639.html"
 
 
-VULNERABILITY_REGISTRY: dict[str, VulnerabilityDefinition] = {
+VULNERABILITY_REGISTRY: Mapping[str, VulnerabilityDefinition] = {
     "bfla": VulnerabilityDefinition(
         canonical_name="Broken Function Level Authorization",
         aliases=(
@@ -146,11 +156,12 @@ VULNERABILITY_REGISTRY: dict[str, VulnerabilityDefinition] = {
             references=(OWASP_API5_REFERENCE,),
             review_status="reviewed",
         ),
-        cwe=(
+        cwe=(),
+        reference_only_cwe=(
             RegistryMapping(
                 value="CWE-285",
                 confidence="medium",
-                status="potential",
+                status="reference_only",
                 rationale=(
                     "OWASP API5 references CWE-285, but MITRE marks CWE-285 "
                     "as discouraged for mapping real-world vulnerabilities "
@@ -197,7 +208,8 @@ VULNERABILITY_REGISTRY: dict[str, VulnerabilityDefinition] = {
             references=(OWASP_API1_REFERENCE,),
             review_status="reviewed",
         ),
-        cwe=(
+        cwe=(),
+        conditional_cwe=(
             RegistryMapping(
                 value="CWE-639",
                 confidence="medium",
@@ -210,6 +222,7 @@ VULNERABILITY_REGISTRY: dict[str, VulnerabilityDefinition] = {
                 ),
                 references=(OWASP_API1_REFERENCE, CWE_639_REFERENCE),
                 review_status="conditional",
+                required_evidence=("user_controlled_object_key",),
             ),
         ),
         related_concepts=(
@@ -247,18 +260,20 @@ VULNERABILITY_REGISTRY: dict[str, VulnerabilityDefinition] = {
             references=(OWASP_A01_2025_REFERENCE,),
             review_status="reviewed",
         ),
-        cwe=(
+        cwe=(),
+        conditional_cwe=(
             RegistryMapping(
                 value="CWE-639",
                 confidence="medium",
                 status="potential",
                 rationale=(
-                    "CWE-639 describes authorization bypass through a "
-                    "user-controlled key, which directly fits IDOR cases "
-                    "that expose or accept a manipulable object reference."
+                    "CWE-639 applies only when authorization is bypassed "
+                    "through a user-controlled key. Generic IDOR is broader "
+                    "and remains a conditional candidate absent case evidence."
                 ),
                 references=(CWE_639_REFERENCE,),
-                review_status="reviewed",
+                review_status="conditional",
+                required_evidence=("user_controlled_object_key",),
             ),
         ),
         related_concepts=(
@@ -271,8 +286,8 @@ VULNERABILITY_REGISTRY: dict[str, VulnerabilityDefinition] = {
 
 
 def _build_alias_index(
-    registry: dict[str, VulnerabilityDefinition],
-) -> dict[str, str]:
+    registry: Mapping[str, VulnerabilityDefinition],
+) -> Mapping[str, str]:
     """Build an exact-match index and reject ambiguous aliases."""
 
     aliases: dict[str, str] = {}
@@ -284,6 +299,10 @@ def _build_alias_index(
             )
 
         for alias in definition.aliases:
+            if not isinstance(alias, str):
+                raise ValueError(
+                    f"Vulnerability definition {key!r} has an invalid alias"
+                )
             normalized = normalize_name(alias)
             if not normalized:
                 raise ValueError(
@@ -292,7 +311,7 @@ def _build_alias_index(
 
             existing_key = aliases.get(normalized)
 
-            if existing_key is not None and existing_key != key:
+            if existing_key is not None:
                 raise ValueError(
                     f"Ambiguous vulnerability alias {alias!r}: "
                     f"registered for both {existing_key!r} and {key!r}"
@@ -300,7 +319,7 @@ def _build_alias_index(
 
             aliases[normalized] = key
 
-    return aliases
+    return MappingProxyType(aliases)
 
 
 def normalize_name(value: str) -> str:
@@ -309,6 +328,109 @@ def normalize_name(value: str) -> str:
     return " ".join(value.strip().lower().split())
 
 
+def validate_registry(
+    registry: Mapping[str, VulnerabilityDefinition],
+) -> None:
+    """Reject malformed or internally inconsistent registry metadata."""
+    confidence_values = {"low", "medium", "high"}
+    status_values = {"suggested", "potential", "reference_only"}
+    review_values = {"reviewed", "conditional", "needs_review"}
+    if not registry:
+        raise ValueError("Vulnerability registry cannot be empty")
+    for key, definition in registry.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("Registry identifiers must be non-empty strings")
+        if not isinstance(definition, VulnerabilityDefinition):
+            raise ValueError(f"Registry entry {key!r} has an invalid definition")
+        if (
+            not isinstance(definition.canonical_name, str)
+            or not definition.canonical_name.strip()
+            or not isinstance(definition.aliases, tuple)
+            or not definition.aliases
+        ):
+            raise ValueError(f"Registry entry {key!r} has invalid classification metadata")
+        if any(
+            not isinstance(alias, str) or not alias.strip()
+            for alias in definition.aliases
+        ):
+            raise ValueError(f"Registry entry {key!r} has an empty alias")
+        if any(
+            not isinstance(collection, tuple)
+            for collection in (
+                definition.related_concepts,
+                definition.cwe,
+                definition.conditional_cwe,
+                definition.reference_only_cwe,
+            )
+        ):
+            raise ValueError(f"Registry entry {key!r} has mutable collection metadata")
+        mappings = [("category", definition.category)]
+        if definition.owasp is not None:
+            mappings.append(("owasp", definition.owasp))
+        mappings.extend(("cwe", item) for item in definition.cwe)
+        mappings.extend(
+            ("conditional_cwe", item) for item in definition.conditional_cwe
+        )
+        mappings.extend(
+            ("reference_only_cwe", item)
+            for item in definition.reference_only_cwe
+        )
+        for kind, mapping in mappings:
+            if not isinstance(mapping, RegistryMapping):
+                raise ValueError(f"Registry entry {key!r} has invalid {kind} metadata")
+            if not isinstance(mapping.value, str) or not isinstance(mapping.rationale, str):
+                raise ValueError(f"Registry entry {key!r} has invalid {kind} identifier or rationale")
+            if not mapping.value.strip() or not mapping.rationale.strip():
+                raise ValueError(f"Registry entry {key!r} has empty {kind} identifier or rationale")
+            if not isinstance(mapping.confidence, str) or mapping.confidence not in confidence_values:
+                raise ValueError(f"Registry entry {key!r} has invalid confidence {mapping.confidence!r}")
+            if not isinstance(mapping.status, str) or mapping.status not in status_values or not isinstance(mapping.review_status, str) or mapping.review_status not in review_values:
+                raise ValueError(f"Registry entry {key!r} has invalid mapping status")
+            if (
+                not isinstance(mapping.references, tuple)
+                or not mapping.references
+            ):
+                raise ValueError(f"Registry entry {key!r} has no references")
+            if not isinstance(mapping.required_evidence, tuple):
+                raise ValueError(f"Registry entry {key!r} has mutable evidence metadata")
+            for reference in mapping.references:
+                parsed = urlsplit(reference) if isinstance(reference, str) else None
+                if parsed is None or parsed.scheme != "https" or not parsed.netloc:
+                    raise ValueError(f"Registry entry {key!r} has invalid HTTPS reference {reference!r}")
+            if kind in {"category", "owasp"} and mapping.status == "reference_only":
+                raise ValueError(f"Registry entry {key!r} has reference-only {kind}")
+            if kind in {"category", "owasp"} and mapping.status != "suggested":
+                raise ValueError(f"Registry entry {key!r} {kind} must be a direct suggestion")
+            if kind == "owasp" and not re.fullmatch(
+                r"(?:API\d+:\d{4}|A\d{2}:\d{4})", mapping.value
+            ):
+                raise ValueError(f"Registry entry {key!r} has invalid OWASP identifier {mapping.value!r}")
+            if kind in {"cwe", "conditional_cwe", "reference_only_cwe"} and not re.fullmatch(
+                r"CWE-\d+", mapping.value
+            ):
+                raise ValueError(f"Registry entry {key!r} has invalid CWE identifier {mapping.value!r}")
+            if kind == "conditional_cwe":
+                if not mapping.required_evidence or any(
+                    not isinstance(fact, str) or fact not in CASE_EVIDENCE_FACTS
+                    for fact in mapping.required_evidence
+                ):
+                    raise ValueError(f"Registry entry {key!r} conditional CWE requires known evidence")
+                if mapping.review_status != "conditional":
+                    raise ValueError(f"Registry entry {key!r} conditional CWE must have conditional review status")
+            elif mapping.required_evidence:
+                raise ValueError(f"Registry entry {key!r} evidence requirement is only valid for conditional CWE")
+            if kind == "reference_only_cwe" and (
+                mapping.status != "reference_only"
+                or mapping.review_status != "needs_review"
+            ):
+                raise ValueError(f"Registry entry {key!r} reference-only CWE must be marked needs_review")
+        if any(not isinstance(concept, str) or not concept.strip() for concept in definition.related_concepts):
+            raise ValueError(f"Registry entry {key!r} has an empty related concept")
+    _build_alias_index(registry)
+
+
+validate_registry(VULNERABILITY_REGISTRY)
+VULNERABILITY_REGISTRY = MappingProxyType(VULNERABILITY_REGISTRY)
 VULNERABILITY_ALIAS_INDEX = _build_alias_index(VULNERABILITY_REGISTRY)
 
 
@@ -388,6 +510,7 @@ def _to_classification_mapping(
         rationale=rationale,
         references=mapping.references,
         review_status=mapping.review_status,
+        required_evidence=mapping.required_evidence,
     )
 
 
@@ -420,6 +543,8 @@ def _append_or_merge_mapping(
 
     if "potential" in {existing.status, mapping.status}:
         existing.status = "potential"
+    elif "reference_only" in {existing.status, mapping.status}:
+        existing.status = "reference_only"
 
     review_rank = {
         "reviewed": 0,
@@ -436,6 +561,8 @@ def _append_or_merge_mapping(
 def classify_finding(
     finding: Finding,
     source_classification: dict | None = None,
+    *,
+    case_evidence: set[str] | frozenset[str] | tuple[str, ...] = (),
 ) -> ClassificationResult:
     """
     Classify a Finding without modifying its original data.
@@ -443,6 +570,11 @@ def classify_finding(
     Source report references and knowledge base suggestions
     are stored separately.
     """
+
+    if not isinstance(case_evidence, (set, frozenset, tuple)):
+        raise ValueError("case_evidence must be a set, frozenset, or tuple of evidence facts")
+    if any(not isinstance(fact, str) or fact not in CASE_EVIDENCE_FACTS for fact in case_evidence):
+        raise ValueError("case_evidence contains an unsupported evidence fact")
 
     result = ClassificationResult(
         writeup_id=finding.writeup_id,
@@ -486,6 +618,29 @@ def classify_finding(
         for cwe_reference in definition.cwe:
             _append_or_merge_mapping(
                 knowledge_base.cwe,
+                _to_classification_mapping(
+                    cwe_reference,
+                    rationale_prefix=canonical_name,
+                ),
+            )
+
+        for cwe_reference in definition.conditional_cwe:
+            target = (
+                knowledge_base.cwe
+                if set(cwe_reference.required_evidence).issubset(case_evidence)
+                else knowledge_base.conditional_cwe
+            )
+            _append_or_merge_mapping(
+                target,
+                _to_classification_mapping(
+                    cwe_reference,
+                    rationale_prefix=canonical_name,
+                ),
+            )
+
+        for cwe_reference in definition.reference_only_cwe:
+            _append_or_merge_mapping(
+                knowledge_base.reference_only_cwe,
                 _to_classification_mapping(
                     cwe_reference,
                     rationale_prefix=canonical_name,

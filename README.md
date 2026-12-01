@@ -39,13 +39,13 @@ The project is under active development. It does not currently scan targets, run
 
 The classifier uses explicit aliases, not fuzzy text similarity. The current mappings are:
 
-| Classification | Category | OWASP taxonomy | CWE suggestion | CWE review |
+| Classification | Category | OWASP taxonomy | CWE suggestion / candidate | CWE review status |
 |---|---|---|---|---|
-| BOLA | API Security | [API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/) | [CWE-639](https://cwe.mitre.org/data/definitions/639.html) (medium confidence, potential) | Conditional: only when a client-controlled object key is involved |
-| IDOR | Access Control | [A01:2025](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/) | [CWE-639](https://cwe.mitre.org/data/definitions/639.html) (medium confidence, potential) | Reviewed; A01:2025 is the general Web Top 10 taxonomy |
-| BFLA | Access Control | [API5:2023](https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/) | [CWE-285](https://cwe.mitre.org/data/definitions/285.html) (medium confidence, potential) | Needs review: MITRE discourages CWE-285 for mapping real vulnerabilities because it is abstract |
+| BOLA | API Security | [API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/) | CWE-639 (medium confidence, potential; conditional candidate until evidence is supplied) | Conditional: requires `user_controlled_object_key` evidence |
+| IDOR | Access Control | [A01:2025](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/) — general Web Top 10, not API taxonomy | CWE-639 (medium confidence, potential; conditional candidate until evidence is supplied) | Conditional: CWE-639 only covers bypass through a user-controlled key; generic IDOR is broader |
+| BFLA | Access Control | [API5:2023](https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/) | CWE-285 is reference-only and is never emitted as a suggestion | Needs review: MITRE discourages CWE-285 for real-world mapping because it is abstract |
 
-Each registry mapping carries a rationale, authoritative source URL, and review status. The CLI displays this evidence with each suggestion. These are knowledge-base mappings, not claims that a writeup's finding was independently verified. BOLA, IDOR, and BFLA are represented separately; the engine does not infer one from another.
+Each registry mapping carries a rationale, authoritative source URL, and review status. The CLI separates ordinary CWE suggestions, conditional candidates, and reference-only entries. CWE-639 moves from conditional candidate to suggestion only when the caller provides explicit structured evidence; the engine never infers this from prose. These are Knowledge Base mappings, not claims that a writeup's finding was independently verified. BOLA, IDOR, and BFLA are represented separately; the engine does not infer one from another.
 
 ## How processing works
 
@@ -126,16 +126,20 @@ from pathlib import Path
 from core.pipeline import process_writeup
 
 result = process_writeup(
-    Path("knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md")
+    Path("knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md"),
+    case_evidence={"user_controlled_object_key"},
 )
 
 print(result.finding.title)
 print(result.classification.original_vulnerabilities)
 print(result.classification.normalized_vulnerabilities)
 print([item.value for item in result.classification.knowledge_base.categories])
+print([item.value for item in result.classification.knowledge_base.cwe])
+print([item.value for item in result.classification.knowledge_base.conditional_cwe])
 ```
 
 `process_writeup` raises `WriteupValidationError` when schema validation fails. The returned `PipelineResult` contains the parsed document, extracted finding, and classification result.
+The optional `case_evidence` argument accepts the structured fact `user_controlled_object_key`; provide it only when the report supports that mechanism. Without it, CWE-639 remains a conditional candidate.
 
 ## Knowledge base
 

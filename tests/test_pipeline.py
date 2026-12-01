@@ -113,7 +113,17 @@ def test_pipeline_preserves_verification_status(tmp_path):
     assert result.finding.verification_status == "author_reported"
     assert result.finding.independently_reproduced is False
 
-    assert result.classification.knowledge_base.cwe[0].status == "potential"
+    assert result.classification.knowledge_base.cwe == []
+    assert result.classification.knowledge_base.conditional_cwe[0].status == "potential"
+
+
+def test_pipeline_accepts_explicit_case_evidence_for_conditional_cwe(tmp_path):
+    result = process_writeup(
+        create_test_writeup(tmp_path),
+        case_evidence={"user_controlled_object_key"},
+    )
+    assert [item.value for item in result.classification.knowledge_base.cwe] == ["CWE-639"]
+    assert result.classification.knowledge_base.conditional_cwe == []
 
 
 def test_pipeline_rejects_invalid_writeup(tmp_path):

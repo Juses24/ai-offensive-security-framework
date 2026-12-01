@@ -8,6 +8,8 @@ from core.classification_engine import (
     _build_alias_index,
     classify_finding,
     classify_vulnerability,
+    validate_registry,
+    RegistryMapping,
 )
 
 
@@ -25,16 +27,15 @@ def test_classifies_bfla_with_expected_mappings():
     ]
     assert result.category.value == "Access Control"
     assert result.owasp[0].value == "API5:2023"
-    assert result.cwe[0].value == "CWE-285"
-    assert result.cwe[0].confidence == "medium"
-    assert result.cwe[0].status == "potential"
+    assert result.cwe == []
     assert result.related_concepts == [
         "Function-level access control",
         "Privilege escalation",
         "Role-based access control",
         "Administrative function authorization",
     ]
-    cwe_mapping = result.knowledge_base.cwe[0]
+    cwe_mapping = result.knowledge_base.reference_only_cwe[0]
+    assert cwe_mapping.status == "reference_only"
     assert cwe_mapping.review_status == "needs_review"
     assert "discouraged" in cwe_mapping.rationale
     assert any("owasp.org" in ref for ref in cwe_mapping.references)
@@ -49,7 +50,8 @@ def test_bola_cwe_mapping_is_explicitly_conditional():
         Finding("test-bola-evidence", "BOLA", vulnerabilities=["BOLA"])
     )
 
-    mapping = result.knowledge_base.cwe[0]
+    assert result.knowledge_base.cwe == []
+    mapping = result.knowledge_base.conditional_cwe[0]
     assert mapping.value == "CWE-639"
     assert mapping.review_status == "conditional"
     assert "user-controlled key" in mapping.rationale
@@ -112,11 +114,10 @@ def test_bfla_is_independent_from_bola_and_idor():
         "API1:2023",
         "A01:2025",
     ]
-    assert [item.value for item in result.knowledge_base.cwe] == [
-        "CWE-285",
-        "CWE-639",
-    ]
-    cwe_639 = result.knowledge_base.cwe[1]
+    assert result.knowledge_base.cwe == []
+    assert [item.value for item in result.knowledge_base.conditional_cwe] == ["CWE-639"]
+    assert [item.value for item in result.knowledge_base.reference_only_cwe] == ["CWE-285"]
+    cwe_639 = result.knowledge_base.conditional_cwe[0]
     assert cwe_639.review_status == "conditional"
     assert "Broken Object Level Authorization" in cwe_639.rationale
     assert "Insecure Direct Object Reference" in cwe_639.rationale
@@ -171,6 +172,8 @@ def test_all_registry_mappings_have_rationale_reference_and_review_state():
         if definition.owasp is not None:
             mappings.append(definition.owasp)
         mappings.extend(definition.cwe)
+        mappings.extend(definition.conditional_cwe)
+        mappings.extend(definition.reference_only_cwe)
 
         for mapping in mappings:
             assert mapping.rationale
@@ -206,7 +209,8 @@ def test_bfla_preserves_original_label_and_source_classification():
     assert result.source_report.owasp == ["API5:2023"]
     assert result.source_report.cwe == ["CWE-285", "CWE-862"]
     assert result.knowledge_base.owasp[0].value == "API5:2023"
-    assert [item.value for item in result.knowledge_base.cwe] == ["CWE-285"]
+    assert result.knowledge_base.cwe == []
+    assert [item.value for item in result.knowledge_base.reference_only_cwe] == ["CWE-285"]
 
 
 def test_classifies_bola():
@@ -223,8 +227,9 @@ def test_classifies_bola():
     ]
     assert result.category.value == "API Security"
     assert result.owasp[0].value == "API1:2023"
-    assert result.cwe[0].value == "CWE-639"
-    assert result.cwe[0].status == "potential"
+    assert result.cwe == []
+    assert result.knowledge_base.conditional_cwe[0].value == "CWE-639"
+    assert result.knowledge_base.conditional_cwe[0].status == "potential"
 
 
 def test_normalizes_full_bola_name():
@@ -263,9 +268,10 @@ def test_classifies_idor_independently_from_bola():
     assert result.category.value == "Access Control"
     assert result.owasp[0].value == "A01:2025"
 
-    assert result.cwe[0].value == "CWE-639"
-    assert result.cwe[0].confidence == "medium"
-    assert result.cwe[0].status == "potential"
+    assert result.cwe == []
+    assert result.knowledge_base.conditional_cwe[0].value == "CWE-639"
+    assert result.knowledge_base.conditional_cwe[0].confidence == "medium"
+    assert result.knowledge_base.conditional_cwe[0].status == "potential"
 
 def test_preserves_original_vulnerability_labels():
     finding = Finding(
@@ -346,11 +352,8 @@ def test_separates_source_references_from_knowledge_base():
         "CWE-863",
     ]
 
-    assert [
-        item.value for item in result.knowledge_base.cwe
-    ] == ["CWE-639"]
-
-    assert result.knowledge_base.cwe[0].status == "potential"
+    assert result.knowledge_base.cwe == []
+    assert [item.value for item in result.knowledge_base.conditional_cwe] == ["CWE-639"]
 
 
 def test_source_classification_is_optional():
@@ -365,3 +368,49 @@ def test_source_classification_is_optional():
     assert result.source_report.cwe == []
     assert result.source_report.owasp == []
     assert result.knowledge_base.category is None
+
+
+@pytest.mark.parametrize("label", ["IDOR", "BOLA"])
+def test_user_controlled_key_evidence_promotes_cwe639_candidate(label):
+    result = classify_finding(
+        Finding("key-evidence", label, vulnerabilities=[label]),
+        case_evidence={"user_controlled_object_key"},
+    )
+    assert [mapping.value for mapping in result.knowledge_base.cwe] == ["CWE-639"]
+    assert result.knowledge_base.conditional_cwe == []
+    assert result.knowledge_base.cwe[0].required_evidence == ("user_controlled_object_key",)
+
+
+def test_invalid_case_evidence_is_rejected():
+    with pytest.raises(ValueError, match="unsupported evidence fact"):
+        classify_finding(
+            Finding("bad-evidence", "IDOR", vulnerabilities=["IDOR"]),
+            case_evidence={"text resembles an IDOR"},
+        )
+
+
+def test_registry_and_alias_index_are_immutable():
+    from core.classification_engine import VULNERABILITY_ALIAS_INDEX
+
+    with pytest.raises(TypeError):
+        VULNERABILITY_REGISTRY["new"] = VULNERABILITY_REGISTRY["idor"]
+    with pytest.raises(TypeError):
+        VULNERABILITY_ALIAS_INDEX["new alias"] = "idor"
+    assert VULNERABILITY_ALIAS_INDEX["idor"] == "idor"
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        RegistryMapping("Access Control", "certain", "suggested", "rationale", ("https://example.org/ref",), "reviewed"),
+        RegistryMapping("Access Control", "high", "invalid", "rationale", ("https://example.org/ref",), "reviewed"),
+        RegistryMapping("Access Control", "high", "suggested", "rationale", ("https://example.org/ref",), "unknown"),
+        RegistryMapping("Access Control", "high", "suggested", " ", ("https://example.org/ref",), "reviewed"),
+        RegistryMapping("Access Control", "high", "suggested", "rationale", ("http://example.org/ref",), "reviewed"),
+        RegistryMapping("Access Control", "high", "suggested", "rationale", (), "reviewed"),
+    ],
+)
+def test_registry_rejects_invalid_mapping_metadata(mapping):
+    definition = replace(VULNERABILITY_REGISTRY["idor"], category=mapping)
+    with pytest.raises(ValueError):
+        validate_registry({"idor": definition})
