@@ -156,3 +156,28 @@ def test_independent_reproduction_requires_true(tmp_path: Path):
         "'independently_reproduced' requires" in error
         for error in errors
     )
+
+
+def test_rejects_duplicate_yaml_keys(tmp_path: Path):
+    duplicate_key_writeup = VALID_WRITEUP.replace(
+        'title: "Test Writeup"',
+        'title: "Test Writeup"\ntitle: "Overwritten Title"',
+    )
+    file_path = tmp_path / "duplicate-keys.md"
+    file_path.write_text(duplicate_key_writeup, encoding="utf-8")
+
+    errors = validate_writeup(file_path)
+
+    assert len(errors) == 1
+    assert errors[0].startswith("Invalid YAML:")
+    assert "duplicate key: 'title'" in errors[0]
+
+
+def test_reports_invalid_utf8_as_validation_error(tmp_path: Path):
+    file_path = tmp_path / "invalid-encoding.md"
+    file_path.write_bytes(b"---\nid: test-001\n---\n\xff")
+
+    errors = validate_writeup(file_path)
+
+    assert len(errors) == 1
+    assert errors[0].startswith("Unable to read writeup:")

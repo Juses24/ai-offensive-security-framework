@@ -145,15 +145,13 @@ The initial classification engine uses a deterministic, rule-based registry.
 
 Current functionality includes:
 
-- BOLA recognition.
+- BOLA, IDOR, and BFLA recognition as distinct classifications.
 - Vulnerability name normalization.
 - OWASP and CWE knowledge-base mappings.
 - Related vulnerability concepts.
 - Preservation of original vulnerability labels.
 
-The initial BOLA mapping associates the vulnerability with OWASP API1:2023 and CWE-639.
-
-Importantly, IDOR is not automatically classified as BOLA.
+The registry maps BOLA to OWASP API1:2023 and CWE-639, and BFLA to OWASP API5:2023 and CWE-285. IDOR remains independently classified and is not automatically treated as BOLA. CWE mappings are knowledge-base suggestions with confidence and status metadata.
 
 Original report classifications are kept separate from AI-OSF knowledge-base suggestions. Suggested mappings are not presented as independently verified facts.
 
@@ -242,7 +240,7 @@ The current test suite covers:
 - Pipeline integration.
 - CLI execution and error handling.
 
-**Current development milestone: 31 passing tests.**
+**Current development milestone: 39 passing tests.**
 
 GitHub Actions is also configured to execute the automated test suite.
 
@@ -253,16 +251,16 @@ GitHub Actions is also configured to execute the automated test suite.
 | Initial project structure | Completed |
 | Knowledge base foundation | In progress |
 | Writeup template and validation | Implemented |
-| Writeup parser | Implemented |
+| Writeup parser and validation consistency | Implemented; duplicate YAML keys are rejected by both |
 | Finding extractor | Implemented |
-| Classification engine | Initial implementation |
+| Classification engine | Initial deterministic registry for BOLA, IDOR, and BFLA |
 | Processing pipeline | Implemented and tested |
 | Command-line interface | Initial implementation |
-| Intelligence Engine | Planned |
-| Vulnerability relationship analysis | Planned |
+| Expand classification coverage with explicit, reviewed mappings | Next |
+| Knowledge base schema and contribution guidance | Planned |
+| Intelligence Engine and vulnerability relationship analysis | Planned |
 | AI-assisted analysis | Planned |
-| MCP integrations | Planned |
-| Specialized security agents | Planned |
+| MCP integrations and specialized security agents | Planned |
 
 ## Technology Stack
 

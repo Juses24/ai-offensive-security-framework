@@ -8,6 +8,8 @@ from pathlib import Path
 
 import yaml
 
+from tools.writeup_parser import UniqueKeyLoader
+
 
 REQUIRED_FIELDS = {
     "schema_version": str,
@@ -71,7 +73,10 @@ def validate_writeup(path: Path) -> list[str]:
         return [f"File not found: {path}"]
 
     # 2. Read Markdown content
-    content = path.read_text(encoding="utf-8")
+    try:
+        content = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"Unable to read writeup: {exc}"]
 
     # 3. Extract YAML Front Matter
     match = re.match(
@@ -85,7 +90,10 @@ def validate_writeup(path: Path) -> list[str]:
 
     # 4. Parse YAML
     try:
-        metadata = yaml.safe_load(match.group(1))
+        metadata = yaml.load(
+            match.group(1),
+            Loader=UniqueKeyLoader,
+        )
     except yaml.YAMLError as exc:
         return [f"Invalid YAML: {exc}"]
 
@@ -262,38 +270,6 @@ def main():
         sys.exit(1)
 
     print(f"[OK] Valid writeup: {args.file}")
-
-def test_inconsistent_analyzed_verification(tmp_path: Path):
-    invalid_writeup = VALID_WRITEUP.replace(
-        "independently_reproduced: false",
-        "independently_reproduced: true"
-    )
-
-    file_path = tmp_path / "inconsistent_analyzed.md"
-    file_path.write_text(invalid_writeup, encoding="utf-8")
-
-    errors = validate_writeup(file_path)
-
-    assert any(
-        "cannot have independently_reproduced=True" in error
-        for error in errors
-    )
-
-def test_independent_reproduction_requires_true(tmp_path: Path):
-    invalid_writeup = VALID_WRITEUP.replace(
-        'status: "author_reported"',
-        'status: "independently_reproduced"'
-    )
-
-    file_path = tmp_path / "inconsistent_reproduction.md"
-    file_path.write_text(invalid_writeup, encoding="utf-8")
-
-    errors = validate_writeup(file_path)
-
-    assert any(
-        "'independently_reproduced' requires" in error
-        for error in errors
-    )
 
 
 if __name__ == "__main__":

@@ -60,6 +60,29 @@ class ClassificationResult:
 
 
 VULNERABILITY_REGISTRY = {
+    "bfla": {
+        "canonical_name": "Broken Function Level Authorization",
+        "aliases": [
+            "bfla",
+            "broken function level authorization",
+            "broken function-level authorization",
+        ],
+        "category": "Access Control",
+        "owasp": "API5:2023",
+        "cwe": [
+            {
+                "value": "CWE-285",
+                "confidence": "medium",
+                "status": "potential",
+            }
+        ],
+        "related_concepts": [
+            "Function-level access control",
+            "Privilege escalation",
+            "Role-based access control",
+            "Administrative function authorization",
+        ],
+    },
     "bola": {
         "canonical_name": "Broken Object Level Authorization",
         "aliases": [
