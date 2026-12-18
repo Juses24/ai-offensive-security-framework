@@ -59,6 +59,33 @@ def test_valid_writeup(tmp_path: Path):
     assert validate_writeup(file_path) == []
 
 
+def test_rejects_unsupported_schema_version(tmp_path: Path):
+    file_path = tmp_path / "future-schema.md"
+    file_path.write_text(
+        VALID_WRITEUP.replace('schema_version: "1.0"', 'schema_version: "2.0"'),
+        encoding="utf-8",
+    )
+
+    errors = validate_writeup(file_path)
+
+    assert any("Unsupported schema_version: '2.0'" in error for error in errors)
+
+
+def test_rejects_non_string_vulnerability_labels(tmp_path: Path):
+    file_path = tmp_path / "invalid-vulnerability-label.md"
+    file_path.write_text(
+        VALID_WRITEUP.replace(
+            "vulnerability: []",
+            "vulnerability:\n  - {unexpected: mapping}",
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_writeup(file_path)
+
+    assert any("classification.vulnerability index 0" in error for error in errors)
+
+
 def test_missing_fields_and_empty_id(tmp_path: Path):
     file_path = tmp_path / "invalid.md"
     file_path.write_text(
@@ -172,6 +199,16 @@ def test_rejects_duplicate_yaml_keys(tmp_path: Path):
     assert len(errors) == 1
     assert errors[0].startswith("Invalid YAML:")
     assert "duplicate key: 'title'" in errors[0]
+
+
+def test_rejects_unhashable_yaml_mapping_key_without_crashing(tmp_path: Path):
+    file_path = tmp_path / "unhashable-key.md"
+    file_path.write_text("---\n? [unhashable, key]\n: value\n---\n", encoding="utf-8")
+
+    errors = validate_writeup(file_path)
+
+    assert len(errors) == 1
+    assert errors[0].startswith("Invalid YAML:")
 
 
 def test_reports_invalid_utf8_as_validation_error(tmp_path: Path):

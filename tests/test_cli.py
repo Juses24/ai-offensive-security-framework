@@ -91,3 +91,45 @@ def test_cli_rejects_invalid_writeup(tmp_path):
     assert result.returncode == 1
     assert "[ERROR]" in result.stdout
     assert "Field 'title' cannot be empty" in result.stdout
+
+
+def test_cli_omits_external_evidence_url_that_may_contain_secrets(tmp_path):
+    content = WRITEUP_PATH.read_text(encoding="utf-8")
+    content = content.replace(
+        'url: "https://hackerone.com/reports/3382343"',
+        'url: "https://user:password@hackerone.com/reports/3382343?token=secret-token"',
+    )
+    writeup_path = tmp_path / "sensitive-source.md"
+    writeup_path.write_text(content, encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, "-m", "tools.ai_osf", "process", str(writeup_path)],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode == 0
+    assert "secret-token" not in result.stdout
+    assert "password" not in result.stdout
+    assert "External source: omitted from CLI output" in result.stdout
+
+
+def test_cli_escapes_terminal_controls_in_untrusted_title(tmp_path):
+    content = WRITEUP_PATH.read_text(encoding="utf-8").replace(
+        'title: "Nextcloud Out-of-Office API BOLA"',
+        'title: "Injected \\u001b[2J title"',
+    )
+    writeup_path = tmp_path / "terminal-control.md"
+    writeup_path.write_text(content, encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, "-m", "tools.ai_osf", "process", str(writeup_path)],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode == 0
+    assert "\x1b" not in result.stdout
+    assert r"\u001b[2J" in result.stdout

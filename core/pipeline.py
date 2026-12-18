@@ -42,12 +42,19 @@ def process_writeup(
     classification.
     """
 
-    errors = validate_writeup(path)
+    try:
+        source_bytes = path.read_bytes()
+    except OSError as exc:
+        if not path.is_file():
+            raise WriteupValidationError([f"File not found: {path}"]) from exc
+        raise WriteupValidationError([f"Unable to read writeup: {exc}"]) from exc
+
+    errors = validate_writeup(path, source_bytes=source_bytes)
 
     if errors:
         raise WriteupValidationError(errors)
 
-    document = parse_writeup(path)
+    document = parse_writeup(path, source_bytes=source_bytes)
 
     finding = extract_finding(document)
 

@@ -131,7 +131,7 @@ Validate a writeup without running extraction or classification:
 python -m tools.writeup_validator knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
 ```
 
-The processing command prints finding fields, source-report classifications, Knowledge Base suggestions, and related concepts. Validation errors are reported in the terminal and return a non-zero exit status.
+The processing command prints finding fields, source-report classifications, Knowledge Base suggestions, and related concepts. It omits external evidence URLs from normal CLI output because URLs can contain credentials or tokens; the full reference remains available on the Python result. Validation errors are reported in the terminal and return a non-zero exit status.
 
 ## Use the Python API
 
