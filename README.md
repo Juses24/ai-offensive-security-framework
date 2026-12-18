@@ -107,17 +107,15 @@ The sample writeup is an analysis of a public report. Its technical claims are m
 
 ## Install
 
-AI-OSF is currently run from a source checkout. The repository does not define a package installer or publish release artifacts.
+AI-OSF is currently run from a source checkout. The repository does not publish release artifacts. Supported Python versions are CPython 3.11 through 3.15.
 
-Create and activate a virtual environment, then install the dependencies declared by `requirements.txt`:
+Install the pinned `uv` version (`0.13.17`), then create the virtual environment from the committed lockfile:
 
 ```bash
-python3.14 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+uv sync --locked --all-groups
 ```
 
-The current GitHub Actions workflow runs the test suite on Python 3.14. Other Python versions have not been established as supported by project CI.
+The lockfile contains exact versions and artifact hashes for runtime and development dependencies. `requirements.txt` is an exported, hash-checked pip-compatible lock for users who prefer pip; install it with `python -m pip install --require-hashes -r requirements.txt`. Regenerate it after dependency changes with `uv export --locked --all-groups --no-emit-project --format requirements-txt --output-file requirements.txt`.
 
 ## Use the CLI
 
@@ -204,13 +202,13 @@ When adding research, retain source attribution, distinguish author-reported fro
 
 ## Tests and CI
 
-Run the test suite from the repository root:
+Run the test suite from the repository root with the locked development environment:
 
 ```bash
-python -m pytest -v
+uv run --locked python -m pytest -v
 ```
 
-The tests cover parsing, validation, extraction, classification, pipeline behavior, and CLI outcomes. The [GitHub Actions workflow](.github/workflows/tests.yml) runs `python -m pytest -v` on pushes and pull requests targeting `main`, and supports manual dispatch.
+The tests cover parsing, validation, extraction, classification, pipeline behavior, and CLI outcomes. The [GitHub Actions workflow](.github/workflows/tests.yml) runs the full suite on Python 3.11 through 3.15 for pushes and pull requests targeting `main`, and supports manual dispatch. CI uses `uv sync --locked` so dependency drift fails instead of silently updating the lock.
 
 ## Roadmap
 
