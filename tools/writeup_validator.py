@@ -16,6 +16,12 @@ from core.evidence import (
 )
 from tools.writeup_parser import UniqueKeyLoader
 from tools.cli_utils import safe_terminal_text
+from tools.writeup_input import (
+    WriteupInputChangedError,
+    WriteupInputTooLargeError,
+    check_writeup_size,
+    read_writeup_bytes,
+)
 
 
 REQUIRED_FIELDS = {
@@ -86,9 +92,16 @@ def validate_writeup(
 
     if source_bytes is None:
         try:
-            source_bytes = path.read_bytes()
+            source_bytes = read_writeup_bytes(path)
+        except (WriteupInputTooLargeError, WriteupInputChangedError) as exc:
+            return [str(exc)]
         except OSError as exc:
             return [f"Unable to read writeup: {exc}"]
+    else:
+        try:
+            source_bytes = check_writeup_size(source_bytes)
+        except (WriteupInputTooLargeError, TypeError) as exc:
+            return [str(exc)]
 
     try:
         content = source_bytes.decode("utf-8")

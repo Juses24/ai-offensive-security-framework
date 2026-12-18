@@ -2,6 +2,7 @@ import hashlib
 import pytest
 
 import core.pipeline as pipeline_module
+from tools.writeup_input import MAX_WRITEUP_SIZE_BYTES
 from core.pipeline import (
     WriteupValidationError,
     process_writeup,
@@ -218,3 +219,40 @@ def test_pipeline_parses_the_same_bytes_that_passed_validation(tmp_path, monkeyp
     assert result.document.source_sha256 == hashlib.sha256(
         original_content.encode("utf-8")
     ).hexdigest()
+
+
+@pytest.mark.parametrize("size", [MAX_WRITEUP_SIZE_BYTES - 1, MAX_WRITEUP_SIZE_BYTES])
+def test_pipeline_accepts_schema_1_writeups_at_or_below_limit(tmp_path, size):
+    path = create_test_writeup(tmp_path)
+    original = path.read_bytes()
+    path.write_bytes(original + b"x" * (size - len(original)))
+
+    result = process_writeup(path)
+
+    assert result.document.metadata["schema_version"] == "1.0"
+    assert result.finding.writeup_id == "pipeline-test-001"
+
+
+def test_pipeline_rejects_file_one_byte_over_limit(tmp_path):
+    path = create_test_writeup(tmp_path)
+    original = path.read_bytes()
+    path.write_bytes(original + b"x" * (MAX_WRITEUP_SIZE_BYTES + 1 - len(original)))
+
+    with pytest.raises(WriteupValidationError) as exc_info:
+        process_writeup(path)
+
+    assert exc_info.value.errors == [
+        f"Writeup exceeds maximum input size of {MAX_WRITEUP_SIZE_BYTES} bytes"
+    ]
+
+
+def test_pipeline_rejects_oversized_invalid_utf8_before_decoding(tmp_path):
+    path = tmp_path / "oversized-invalid-utf8.md"
+    path.write_bytes(b"\xff" * (MAX_WRITEUP_SIZE_BYTES + 1))
+
+    with pytest.raises(WriteupValidationError) as exc_info:
+        process_writeup(path)
+
+    assert exc_info.value.errors == [
+        f"Writeup exceeds maximum input size of {MAX_WRITEUP_SIZE_BYTES} bytes"
+    ]

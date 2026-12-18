@@ -31,7 +31,7 @@ The project is under active development. It does not currently scan targets, run
 | Area | Available now |
 |---|---|
 | Writeup input | Markdown files with YAML Front Matter |
-| Validation | Required fields and types, endpoint method/path, severity, verification consistency, duplicate YAML key rejection, UTF-8/read errors |
+| Validation | 5 MiB raw input limit, required fields and types, endpoint method/path, severity, verification consistency, duplicate YAML key rejection, UTF-8/read errors |
 | Extraction | Vulnerability labels, affected endpoints, severity, impact, evidence, verification state, confidence, and source URL |
 | Evidence provenance | Stable evidence IDs, source-section locators, source-document and content SHA-256 digests; optional explicit origin, observation time, review and evidence verification state |
 | Classification | Exact alias matching for BOLA, IDOR, and BFLA; unknown labels remain unclassified |
@@ -51,6 +51,8 @@ Each registry mapping carries a rationale, authoritative source URL, and review 
 ## How processing works
 
 The command-line interface calls the same pipeline exposed by the Python API. The pipeline validates the input, parses its Front Matter and body, extracts a finding, then classifies recognized labels.
+
+Writeup files are limited to **5 MiB (5 × 1024 × 1024 bytes)**, measured before UTF-8 decoding. Path-based reads are bounded and detect files that change while being read; callers that provide `source_bytes` to `parse_writeup` or `validate_writeup` receive the same size check. Oversized inputs are rejected without truncation: validation returns a stable error, parsing raises `WriteupParseError`, and the processing pipeline raises `WriteupValidationError`. This limit does not alter Schema 1.0 handling for inputs within the bound.
 
 When a writeup contains non-empty `Technical Evidence`, AI-OSF creates an immutable evidence item linked to the finding and source document. Its ID is deterministic for the writeup ID and section locator. The model stores a content digest and a digest of the original Markdown bytes; integrity checks detect content changes but do not establish that a claim is true. Legacy writeups remain valid: absent provenance is represented as `origin=None`, `unreviewed`, and `unverified`; no observation time or origin is inferred.
 

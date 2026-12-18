@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from tools.writeup_validator import validate_writeup
+from tools.writeup_input import MAX_WRITEUP_SIZE_BYTES
 
 
 VALID_WRITEUP = """\
@@ -52,11 +53,75 @@ research:
 """
 
 
+def pad_to_size(content: bytes, size: int) -> bytes:
+    assert len(content) <= size
+    return content + b"x" * (size - len(content))
+
+
 def test_valid_writeup(tmp_path: Path):
     file_path = tmp_path / "valid.md"
     file_path.write_text(VALID_WRITEUP, encoding="utf-8")
 
     assert validate_writeup(file_path) == []
+
+
+@pytest.mark.parametrize("size", [MAX_WRITEUP_SIZE_BYTES - 1, MAX_WRITEUP_SIZE_BYTES])
+def test_validator_accepts_path_inputs_at_or_below_size_limit(tmp_path, size):
+    path = tmp_path / "boundary.md"
+    path.write_bytes(pad_to_size(VALID_WRITEUP.encode("utf-8"), size))
+
+    assert validate_writeup(path) == []
+
+
+def test_validator_rejects_path_input_one_byte_over_limit(tmp_path):
+    path = tmp_path / "oversized.md"
+    path.write_bytes(
+        pad_to_size(VALID_WRITEUP.encode("utf-8"), MAX_WRITEUP_SIZE_BYTES + 1)
+    )
+
+    assert validate_writeup(path) == [
+        f"Writeup exceeds maximum input size of {MAX_WRITEUP_SIZE_BYTES} bytes"
+    ]
+
+
+def test_validator_rejects_oversized_invalid_utf8_before_decoding(tmp_path):
+    path = tmp_path / "oversized-invalid-utf8.md"
+    path.write_bytes(b"\xff" * (MAX_WRITEUP_SIZE_BYTES + 1))
+
+    assert validate_writeup(path) == [
+        f"Writeup exceeds maximum input size of {MAX_WRITEUP_SIZE_BYTES} bytes"
+    ]
+
+
+@pytest.mark.parametrize("size", [MAX_WRITEUP_SIZE_BYTES, MAX_WRITEUP_SIZE_BYTES + 1])
+def test_validator_caller_supplied_bytes_enforce_size_limit(tmp_path, size):
+    source_bytes = pad_to_size(VALID_WRITEUP.encode("utf-8"), size)
+
+    errors = validate_writeup(tmp_path / "not-read.md", source_bytes=source_bytes)
+
+    if size > MAX_WRITEUP_SIZE_BYTES:
+        assert errors == [
+            f"Writeup exceeds maximum input size of {MAX_WRITEUP_SIZE_BYTES} bytes"
+        ]
+    else:
+        assert errors == []
+
+
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        b"\xff" * (MAX_WRITEUP_SIZE_BYTES + 1),
+        b"---\n[" + b"x" * MAX_WRITEUP_SIZE_BYTES,
+        b"x" * (MAX_WRITEUP_SIZE_BYTES + 1),
+    ],
+    ids=["invalid-utf8", "invalid-yaml", "invalid-markdown"],
+)
+def test_validator_rejects_oversized_malformed_bytes_before_parsing(tmp_path, malformed):
+    errors = validate_writeup(tmp_path / "not-read.md", source_bytes=malformed)
+
+    assert errors == [
+        f"Writeup exceeds maximum input size of {MAX_WRITEUP_SIZE_BYTES} bytes"
+    ]
 
 
 def test_rejects_unsupported_schema_version(tmp_path: Path):
