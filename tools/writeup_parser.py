@@ -8,6 +8,12 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from tools.writeup_input import (
+    WriteupInputChangedError,
+    WriteupInputTooLargeError,
+    check_writeup_size,
+    read_writeup_bytes,
+)
 
 
 FRONT_MATTER_PATTERN = re.compile(
@@ -67,13 +73,18 @@ def parse_writeup(
     the writeup schema.
     """
 
-    if source_bytes is None:
-        if not path.is_file():
-            raise WriteupParseError(f"File not found: {path}")
-        try:
-            source_bytes = path.read_bytes()
-        except OSError as exc:
-            raise WriteupParseError(f"Unable to read writeup: {exc}") from exc
+    if source_bytes is None and not path.is_file():
+        raise WriteupParseError(f"File not found: {path}")
+
+    try:
+        if source_bytes is None:
+            source_bytes = read_writeup_bytes(path)
+        else:
+            source_bytes = check_writeup_size(source_bytes)
+    except (WriteupInputTooLargeError, WriteupInputChangedError, TypeError) as exc:
+        raise WriteupParseError(str(exc)) from exc
+    except OSError as exc:
+        raise WriteupParseError(f"Unable to read writeup: {exc}") from exc
 
     try:
         content = source_bytes.decode("utf-8")

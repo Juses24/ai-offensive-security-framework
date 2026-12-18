@@ -5,6 +5,11 @@ from pathlib import Path
 
 from tools.writeup_parser import WriteupDocument, parse_writeup
 from tools.writeup_validator import validate_writeup
+from tools.writeup_input import (
+    WriteupInputChangedError,
+    WriteupInputTooLargeError,
+    read_writeup_bytes,
+)
 from tools.finding_extractor import Finding, extract_finding
 from core.classification_engine import (
     ClassificationResult,
@@ -43,7 +48,9 @@ def process_writeup(
     """
 
     try:
-        source_bytes = path.read_bytes()
+        source_bytes = read_writeup_bytes(path)
+    except (WriteupInputTooLargeError, WriteupInputChangedError) as exc:
+        raise WriteupValidationError([str(exc)]) from exc
     except OSError as exc:
         if not path.is_file():
             raise WriteupValidationError([f"File not found: {path}"]) from exc
