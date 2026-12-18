@@ -107,6 +107,14 @@ title: Overwritten Title
         parse_writeup(file_path)
 
 
+def test_parse_unhashable_yaml_mapping_key_as_parse_error(tmp_path):
+    file_path = tmp_path / "unhashable-key.md"
+    file_path.write_text("---\n? [unhashable, key]\n: value\n---\n", encoding="utf-8")
+
+    with pytest.raises(WriteupParseError, match="Invalid YAML"):
+        parse_writeup(file_path)
+
+
 def test_parse_invalid_utf8(tmp_path):
     file_path = tmp_path / "invalid-encoding.md"
     file_path.write_bytes(b"---\nid: test-001\n---\n\xff")

@@ -30,6 +30,7 @@ REQUIRED_FIELDS = {
     "intelligence": dict,
     "research": dict,
 }
+SUPPORTED_SCHEMA_VERSIONS = frozenset({"1.0"})
 
 NESTED_FIELDS = {
     "source": {
@@ -100,7 +101,7 @@ def validate_writeup(path: Path) -> list[str]:
             match.group(1),
             Loader=UniqueKeyLoader,
         )
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, TypeError) as exc:
         return [f"Invalid YAML: {exc}"]
 
     if not isinstance(metadata, dict):
@@ -159,6 +160,16 @@ def validate_writeup(path: Path) -> list[str]:
                 f"Invalid type for '{field}': "
                 f"expected {expected_type.__name__}"
             )
+
+    schema_version = metadata.get("schema_version")
+    if (
+        isinstance(schema_version, str)
+        and schema_version not in SUPPORTED_SCHEMA_VERSIONS
+    ):
+        errors.append(
+            f"Unsupported schema_version: {schema_version!r}; "
+            "supported version is '1.0'"
+        )
 
     # Validate non-empty ID
     writeup_id = metadata.get("id")

@@ -84,7 +84,7 @@ def parse_writeup(path: Path) -> WriteupDocument:
             match.group(1),
             Loader=UniqueKeyLoader,
         )
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, TypeError) as exc:
         raise WriteupParseError(
             f"Invalid YAML: {exc}"
         ) from exc

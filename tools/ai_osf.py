@@ -75,8 +75,10 @@ def display_result(result):
             f"#{item.source_reference.locator}"
         )
         print(f"Source document SHA-256: {item.source_reference.document_sha256}")
+        # Source URLs can contain credentials or tracking tokens. The complete
+        # value remains available through the Python result for deliberate use.
         if item.source_reference.external_url:
-            print(f"External source: {item.source_reference.external_url}")
+            print("External source: omitted from CLI output (may contain secrets)")
         if item.observed_at is not None:
             print(f"Observed at: {item.observed_at.isoformat()}")
 
