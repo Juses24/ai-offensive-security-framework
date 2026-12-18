@@ -4,11 +4,12 @@ import argparse
 from pathlib import Path
 
 from core.pipeline import process_writeup
+from tools.cli_utils import safe_terminal_text
 
 
 def format_value(value):
     """Format classification mappings and ordinary values."""
-    return getattr(value, "value", value)
+    return safe_terminal_text(getattr(value, "value", value))
 
 
 def format_list(values):
@@ -49,11 +50,11 @@ def display_result(result):
     print("Writeup processed successfully.")
 
     print("\n[Finding]")
-    print(f"ID: {finding.writeup_id}")
-    print(f"Title: {finding.title}")
+    print(f"ID: {safe_terminal_text(finding.writeup_id)}")
+    print(f"Title: {safe_terminal_text(finding.title)}")
     print(f"Vulnerabilities: {format_list(finding.vulnerabilities)}")
-    print(f"Severity: {finding.severity}")
-    print(f"Verification: {finding.verification_status}")
+    print(f"Severity: {safe_terminal_text(finding.severity)}")
+    print(f"Verification: {safe_terminal_text(finding.verification_status)}")
     print(
         f"Independently reproduced: "
         f"{finding.independently_reproduced}"
@@ -84,7 +85,7 @@ def display_result(result):
 
     print("\n[Source Report]")
     source = classification.source_report
-    print(f"Category: {source.category}")
+    print(f"Category: {safe_terminal_text(source.category)}")
     print(f"OWASP: {format_list(source.owasp)}")
     print(f"CWE: {format_list(source.cwe)}")
 
@@ -135,7 +136,7 @@ def main():
             return 0
 
         except Exception as error:
-            print(f"[ERROR] {error}")
+            print(f"[ERROR] {safe_terminal_text(error)}")
             return 1
 
     return 0

@@ -1,6 +1,7 @@
 import hashlib
 import pytest
 
+import core.pipeline as pipeline_module
 from core.pipeline import (
     WriteupValidationError,
     process_writeup,
@@ -194,3 +195,26 @@ def test_pipeline_rejects_invalid_writeup(tmp_path):
         process_writeup(path)
 
     assert "Field 'title' cannot be empty" in exc_info.value.errors
+
+
+def test_pipeline_parses_the_same_bytes_that_passed_validation(tmp_path, monkeypatch):
+    path = create_test_writeup(tmp_path)
+    original_validator = pipeline_module.validate_writeup
+    original_content = path.read_text(encoding="utf-8")
+
+    def validate_then_replace(writeup_path, *, source_bytes=None):
+        errors = original_validator(writeup_path, source_bytes=source_bytes)
+        writeup_path.write_text(
+            original_content.replace("Example BOLA Finding", "Changed after validation"),
+            encoding="utf-8",
+        )
+        return errors
+
+    monkeypatch.setattr(pipeline_module, "validate_writeup", validate_then_replace)
+
+    result = process_writeup(path)
+
+    assert result.finding.title == "Example BOLA Finding"
+    assert result.document.source_sha256 == hashlib.sha256(
+        original_content.encode("utf-8")
+    ).hexdigest()

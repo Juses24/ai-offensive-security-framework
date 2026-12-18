@@ -15,6 +15,7 @@ from core.evidence import (
     parse_aware_datetime,
 )
 from tools.writeup_parser import UniqueKeyLoader
+from tools.cli_utils import safe_terminal_text
 
 
 REQUIRED_FIELDS = {
@@ -72,17 +73,26 @@ NESTED_FIELDS = {
 
 
 
-def validate_writeup(path: Path) -> list[str]:
+def validate_writeup(
+    path: Path,
+    *,
+    source_bytes: bytes | None = None,
+) -> list[str]:
     errors = []
 
-    # 1. Verify that the file exists
-    if not path.is_file():
+    # 1. Read one stable source snapshot unless the caller already has it.
+    if source_bytes is None and not path.is_file():
         return [f"File not found: {path}"]
 
-    # 2. Read Markdown content
+    if source_bytes is None:
+        try:
+            source_bytes = path.read_bytes()
+        except OSError as exc:
+            return [f"Unable to read writeup: {exc}"]
+
     try:
-        content = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
+        content = source_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
         return [f"Unable to read writeup: {exc}"]
 
     # 3. Extract YAML Front Matter
@@ -148,6 +158,17 @@ def validate_writeup(path: Path) -> list[str]:
                 ):
                     errors.append(
                         f"Invalid endpoint path at index {index}"
+                    )
+
+    classification = metadata.get("classification")
+    if isinstance(classification, dict):
+        vulnerabilities = classification.get("vulnerability")
+        if isinstance(vulnerabilities, list):
+            for index, vulnerability in enumerate(vulnerabilities):
+                if not isinstance(vulnerability, str) or not vulnerability.strip():
+                    errors.append(
+                        "Invalid vulnerability label at classification.vulnerability "
+                        f"index {index}: expected non-empty string"
                     )
 
     # 6. Validate required top-level fields
@@ -340,12 +361,12 @@ def main():
     errors = validate_writeup(args.file)
 
     if errors:
-        print(f"[FAIL] {args.file}")
+        print(f"[FAIL] {safe_terminal_text(args.file)}")
         for error in errors:
-            print(f"  - {error}")
+            print(f"  - {safe_terminal_text(error)}")
         sys.exit(1)
 
-    print(f"[OK] Valid writeup: {args.file}")
+    print(f"[OK] Valid writeup: {safe_terminal_text(args.file)}")
 
 
 if __name__ == "__main__":

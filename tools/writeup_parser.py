@@ -55,7 +55,11 @@ class WriteupDocument:
     source_sha256: str | None = None
 
 
-def parse_writeup(path: Path) -> WriteupDocument:
+def parse_writeup(
+    path: Path,
+    *,
+    source_bytes: bytes | None = None,
+) -> WriteupDocument:
     """
     Parse a Markdown writeup into metadata and body.
 
@@ -63,16 +67,18 @@ def parse_writeup(path: Path) -> WriteupDocument:
     the writeup schema.
     """
 
-    if not path.is_file():
-        raise WriteupParseError(f"File not found: {path}")
+    if source_bytes is None:
+        if not path.is_file():
+            raise WriteupParseError(f"File not found: {path}")
+        try:
+            source_bytes = path.read_bytes()
+        except OSError as exc:
+            raise WriteupParseError(f"Unable to read writeup: {exc}") from exc
 
     try:
-        source_bytes = path.read_bytes()
         content = source_bytes.decode("utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        raise WriteupParseError(
-            f"Unable to read writeup: {exc}"
-        ) from exc
+    except UnicodeDecodeError as exc:
+        raise WriteupParseError(f"Unable to read writeup: {exc}") from exc
 
     match = FRONT_MATTER_PATTERN.match(content)
 

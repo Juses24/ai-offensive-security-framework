@@ -71,6 +71,21 @@ def test_rejects_unsupported_schema_version(tmp_path: Path):
     assert any("Unsupported schema_version: '2.0'" in error for error in errors)
 
 
+def test_rejects_non_string_vulnerability_labels(tmp_path: Path):
+    file_path = tmp_path / "invalid-vulnerability-label.md"
+    file_path.write_text(
+        VALID_WRITEUP.replace(
+            "vulnerability: []",
+            "vulnerability:\n  - {unexpected: mapping}",
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_writeup(file_path)
+
+    assert any("classification.vulnerability index 0" in error for error in errors)
+
+
 def test_missing_fields_and_empty_id(tmp_path: Path):
     file_path = tmp_path / "invalid.md"
     file_path.write_text(
