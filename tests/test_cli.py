@@ -93,6 +93,26 @@ def test_cli_rejects_invalid_writeup(tmp_path):
     assert "Field 'title' cannot be empty" in result.stdout
 
 
+def test_cli_does_not_echo_invalid_metadata_values(tmp_path):
+    content = WRITEUP_PATH.read_text(encoding="utf-8").replace(
+        'value: "medium"',
+        'value: "AUDIT_REDACTION_MARKER"',
+    )
+    writeup_path = tmp_path / "sensitive-invalid-metadata.md"
+    writeup_path.write_text(content, encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, "-m", "tools.ai_osf", "process", str(writeup_path)],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode == 1
+    assert "Invalid severity value" in result.stdout
+    assert "AUDIT_REDACTION_MARKER" not in result.stdout
+
+
 def test_cli_omits_external_evidence_url_that_may_contain_secrets(tmp_path):
     content = WRITEUP_PATH.read_text(encoding="utf-8")
     content = content.replace(

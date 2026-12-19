@@ -88,8 +88,8 @@ def parse_writeup(
 
     try:
         content = source_bytes.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise WriteupParseError(f"Unable to read writeup: {exc}") from exc
+    except UnicodeDecodeError:
+        raise WriteupParseError("Writeup is not valid UTF-8") from None
 
     match = FRONT_MATTER_PATTERN.match(content)
 
@@ -101,10 +101,8 @@ def parse_writeup(
             match.group(1),
             Loader=UniqueKeyLoader,
         )
-    except (yaml.YAMLError, TypeError) as exc:
-        raise WriteupParseError(
-            f"Invalid YAML: {exc}"
-        ) from exc
+    except (yaml.YAMLError, TypeError, RecursionError):
+        raise WriteupParseError("Invalid YAML front matter") from None
 
     if not isinstance(metadata, dict):
         raise WriteupParseError(

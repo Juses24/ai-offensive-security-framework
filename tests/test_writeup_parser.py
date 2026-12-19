@@ -122,8 +122,33 @@ title: [invalid yaml
     file_path = tmp_path / "invalid-yaml.md"
     file_path.write_text(content, encoding="utf-8")
 
-    with pytest.raises(WriteupParseError, match="Invalid YAML"):
+    with pytest.raises(WriteupParseError, match="Invalid YAML front matter"):
         parse_writeup(file_path)
+
+
+def test_parse_deeply_nested_yaml_as_controlled_parse_error(tmp_path):
+    source_bytes = (
+        b"---\nvalue: "
+        + b"[" * 1200
+        + b"0"
+        + b"]" * 1200
+        + b"\n---\n"
+    )
+
+    with pytest.raises(WriteupParseError, match="Invalid YAML front matter"):
+        parse_writeup(tmp_path / "deeply-nested.md", source_bytes=source_bytes)
+
+
+def test_parse_invalid_yaml_does_not_echo_input_content(tmp_path):
+    marker = b"AUDIT_REDACTION_MARKER"
+    source_bytes = b"---\nvalue: [\"" + marker + b"\n---\n"
+
+    with pytest.raises(WriteupParseError) as exc_info:
+        parse_writeup(tmp_path / "malformed-secret.md", source_bytes=source_bytes)
+
+    assert str(exc_info.value) == "Invalid YAML front matter"
+    assert marker.decode() not in str(exc_info.value)
+    assert exc_info.value.__suppress_context__
 
 
 def test_parse_non_mapping_front_matter(tmp_path):
@@ -183,6 +208,8 @@ def test_parse_invalid_utf8(tmp_path):
 
     with pytest.raises(
         WriteupParseError,
-        match="Unable to read",
-    ):
+        match="Writeup is not valid UTF-8",
+    ) as exc_info:
         parse_writeup(file_path)
+
+    assert exc_info.value.__suppress_context__

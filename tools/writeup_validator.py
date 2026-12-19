@@ -105,8 +105,8 @@ def validate_writeup(
 
     try:
         content = source_bytes.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        return [f"Unable to read writeup: {exc}"]
+    except UnicodeDecodeError:
+        return ["Writeup is not valid UTF-8"]
 
     # 3. Extract YAML Front Matter
     match = re.match(
@@ -124,8 +124,8 @@ def validate_writeup(
             match.group(1),
             Loader=UniqueKeyLoader,
         )
-    except (yaml.YAMLError, TypeError) as exc:
-        return [f"Invalid YAML: {exc}"]
+    except (yaml.YAMLError, TypeError, RecursionError):
+        return ["Invalid YAML front matter"]
 
     if not isinstance(metadata, dict):
         return ["YAML Front Matter must contain a mapping"]
@@ -201,8 +201,7 @@ def validate_writeup(
         and schema_version not in SUPPORTED_SCHEMA_VERSIONS
     ):
         errors.append(
-            f"Unsupported schema_version: {schema_version!r}; "
-            "supported version is '1.0'"
+            "Unsupported schema_version; supported version is '1.0'"
         )
 
     # Validate non-empty ID
@@ -224,29 +223,22 @@ def validate_writeup(
                 "verification_status",
             }
             if unknown_fields:
-                errors.append(
-                    "Unknown evidence_provenance fields: "
-                    + ", ".join(sorted(str(field) for field in unknown_fields))
-                )
+                errors.append("Unknown evidence_provenance fields")
             origin = provenance.get("origin")
             if not isinstance(origin, str) or origin not in EVIDENCE_ORIGINS:
-                errors.append(f"Invalid evidence provenance origin: {origin!r}")
+                errors.append("Invalid evidence provenance origin")
             review_status = provenance.get("review_status", "unreviewed")
             if (
                 not isinstance(review_status, str)
                 or review_status not in EVIDENCE_REVIEW_STATUSES
             ):
-                errors.append(
-                    f"Invalid evidence review status: {review_status!r}"
-                )
+                errors.append("Invalid evidence review status")
             evidence_status = provenance.get("verification_status", "unverified")
             if (
                 not isinstance(evidence_status, str)
                 or evidence_status not in EVIDENCE_VERIFICATION_STATUSES
             ):
-                errors.append(
-                    f"Invalid evidence verification status: {evidence_status!r}"
-                )
+                errors.append("Invalid evidence verification status")
             elif origin == "inference" and evidence_status == "independently_verified":
                 errors.append(
                     "Inferred evidence cannot be marked independently verified"
@@ -305,9 +297,7 @@ def validate_writeup(
             not isinstance(severity_value, str)
             or severity_value not in allowed_severities
         ):
-            errors.append(
-                f"Invalid severity value: {severity_value}"
-            )
+            errors.append("Invalid severity value")
 
         # 9. Validate verification status
     verification = metadata.get("verification")
@@ -325,26 +315,25 @@ def validate_writeup(
             not isinstance(verification_status, str)
             or verification_status not in allowed_verification_statuses
         ):
-            errors.append(
-                f"Invalid verification status: {verification_status}"
-            )
+            errors.append("Invalid verification status")
 
         independently_reproduced = verification.get(
             "independently_reproduced"
         )
 
         if (
-            verification_status in {"author_reported", "analyzed"}
+            isinstance(verification_status, str)
+            and verification_status in {"author_reported", "analyzed"}
             and independently_reproduced is True
         ):
             errors.append(
                 "Inconsistent verification: "
-                f"'{verification_status}' cannot have "
-                "independently_reproduced=True"
+                "status cannot have independently_reproduced=True"
             )
 
         elif (
-            verification_status == "independently_reproduced"
+            isinstance(verification_status, str)
+            and verification_status == "independently_reproduced"
             and independently_reproduced is not True
         ):
             errors.append(
