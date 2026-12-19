@@ -198,6 +198,22 @@ def test_pipeline_rejects_invalid_writeup(tmp_path):
     assert "Field 'title' cannot be empty" in exc_info.value.errors
 
 
+def test_pipeline_returns_validation_error_for_deeply_nested_yaml(tmp_path):
+    path = tmp_path / "deeply-nested.md"
+    path.write_bytes(
+        b"---\nvalue: "
+        + b"[" * 1200
+        + b"0"
+        + b"]" * 1200
+        + b"\n---\n"
+    )
+
+    with pytest.raises(WriteupValidationError) as exc_info:
+        process_writeup(path)
+
+    assert exc_info.value.errors == ["Invalid YAML front matter"]
+
+
 def test_pipeline_parses_the_same_bytes_that_passed_validation(tmp_path, monkeypatch):
     path = create_test_writeup(tmp_path)
     original_validator = pipeline_module.validate_writeup

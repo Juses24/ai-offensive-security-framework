@@ -133,7 +133,7 @@ def test_rejects_unsupported_schema_version(tmp_path: Path):
 
     errors = validate_writeup(file_path)
 
-    assert any("Unsupported schema_version: '2.0'" in error for error in errors)
+    assert "Unsupported schema_version; supported version is '1.0'" in errors
 
 
 def test_rejects_non_string_vulnerability_labels(tmp_path: Path):
@@ -200,7 +200,7 @@ def test_invalid_severity(tmp_path: Path):
 
     errors = validate_writeup(file_path)
 
-    assert "Invalid severity value: extreme" in errors
+    assert "Invalid severity value" in errors
 
 
 def test_invalid_verification_status(tmp_path: Path):
@@ -214,7 +214,7 @@ def test_invalid_verification_status(tmp_path: Path):
 
     errors = validate_writeup(file_path)
 
-    assert "Invalid verification status: unverified" in errors
+    assert "Invalid verification status" in errors
 
 
 def test_inconsistent_analyzed_verification(tmp_path: Path):
@@ -261,9 +261,7 @@ def test_rejects_duplicate_yaml_keys(tmp_path: Path):
 
     errors = validate_writeup(file_path)
 
-    assert len(errors) == 1
-    assert errors[0].startswith("Invalid YAML:")
-    assert "duplicate key: 'title'" in errors[0]
+    assert errors == ["Invalid YAML front matter"]
 
 
 def test_rejects_unhashable_yaml_mapping_key_without_crashing(tmp_path: Path):
@@ -273,7 +271,120 @@ def test_rejects_unhashable_yaml_mapping_key_without_crashing(tmp_path: Path):
     errors = validate_writeup(file_path)
 
     assert len(errors) == 1
-    assert errors[0].startswith("Invalid YAML:")
+    assert errors == ["Invalid YAML front matter"]
+
+
+def test_validator_rejects_deeply_nested_yaml_without_raising(tmp_path):
+    source_bytes = (
+        b"---\nvalue: "
+        + b"[" * 1200
+        + b"0"
+        + b"]" * 1200
+        + b"\n---\n"
+    )
+
+    assert validate_writeup(
+        tmp_path / "deeply-nested.md", source_bytes=source_bytes
+    ) == ["Invalid YAML front matter"]
+
+
+@pytest.mark.parametrize("status", ["[]", "{}", "null", "17"])
+def test_non_string_verification_status_returns_validation_error(
+    tmp_path: Path, status: str
+):
+    writeup = VALID_WRITEUP.replace(
+        'status: "author_reported"',
+        f"status: {status}",
+    )
+    path = tmp_path / "invalid-verification-type.md"
+    path.write_text(writeup, encoding="utf-8")
+
+    assert "Invalid verification status" in validate_writeup(path)
+
+
+@pytest.mark.parametrize(
+    "writeup",
+    [
+        VALID_WRITEUP.replace(
+            'schema_version: "1.0"',
+            'schema_version: "AUDIT_REDACTION_MARKER"',
+        ),
+        VALID_WRITEUP.replace(
+            'value: "medium"',
+            'value: "AUDIT_REDACTION_MARKER"',
+        ),
+        VALID_WRITEUP.replace(
+            'status: "author_reported"',
+            'status: "AUDIT_REDACTION_MARKER"',
+        ),
+        VALID_WRITEUP.replace(
+            "---\n# Test Writeup",
+            'evidence_provenance:\n'
+            '  origin: "AUDIT_REDACTION_MARKER"\n'
+            "---\n# Test Writeup\n\n# Technical Evidence\n\nEvidence.\n",
+        ),
+        VALID_WRITEUP.replace(
+            "---\n# Test Writeup",
+            'evidence_provenance:\n'
+            '  origin: "third_party"\n'
+            '  AUDIT_REDACTION_MARKER: "sensitive"\n'
+            "---\n# Test Writeup\n\n# Technical Evidence\n\nEvidence.\n",
+        ),
+        VALID_WRITEUP.replace(
+            "---\n# Test Writeup",
+            'evidence_provenance:\n'
+            '  origin: "third_party"\n'
+            '  review_status: "AUDIT_REDACTION_MARKER"\n'
+            "---\n# Test Writeup\n\n# Technical Evidence\n\nEvidence.\n",
+        ),
+        VALID_WRITEUP.replace(
+            "---\n# Test Writeup",
+            'evidence_provenance:\n'
+            '  origin: "third_party"\n'
+            '  verification_status: "AUDIT_REDACTION_MARKER"\n'
+            "---\n# Test Writeup\n\n# Technical Evidence\n\nEvidence.\n",
+        ),
+        VALID_WRITEUP.replace(
+            "---\n# Test Writeup",
+            'evidence_provenance:\n'
+            '  origin: "third_party"\n'
+            '  observed_at: "AUDIT_REDACTION_MARKER"\n'
+            "---\n# Test Writeup\n\n# Technical Evidence\n\nEvidence.\n",
+        ),
+    ],
+    ids=[
+        "schema-version",
+        "severity",
+        "verification",
+        "provenance-origin",
+        "provenance-unknown-key",
+        "provenance-review-status",
+        "provenance-verification-status",
+        "provenance-observed-at",
+    ],
+)
+def test_validation_diagnostics_do_not_echo_untrusted_metadata(
+    tmp_path: Path, writeup: str
+):
+    path = tmp_path / "sensitive-invalid-metadata.md"
+    path.write_text(writeup, encoding="utf-8")
+
+    errors = validate_writeup(path)
+
+    assert errors
+    assert "AUDIT_REDACTION_MARKER" not in " ".join(errors)
+
+
+def test_invalid_yaml_diagnostic_does_not_echo_input_content(tmp_path: Path):
+    marker = b"AUDIT_REDACTION_MARKER"
+    source_bytes = b"---\nvalue: [\"" + marker + b"\n---\n"
+
+    errors = validate_writeup(
+        tmp_path / "malformed-secret.md", source_bytes=source_bytes
+    )
+
+    assert errors == ["Invalid YAML front matter"]
+    assert marker.decode() not in " ".join(errors)
 
 
 def test_reports_invalid_utf8_as_validation_error(tmp_path: Path):
@@ -283,7 +394,7 @@ def test_reports_invalid_utf8_as_validation_error(tmp_path: Path):
     errors = validate_writeup(file_path)
 
     assert len(errors) == 1
-    assert errors[0].startswith("Unable to read writeup:")
+    assert errors == ["Writeup is not valid UTF-8"]
 
 
 def test_accepts_explicit_evidence_provenance(tmp_path: Path):
