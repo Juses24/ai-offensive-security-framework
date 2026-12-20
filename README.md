@@ -37,6 +37,7 @@ The project is under active development. It does not currently scan targets, run
 | Classification | Exact alias matching for BOLA, IDOR, and BFLA; unknown labels remain unclassified |
 | Provenance | Original labels and source-declared references remain distinct from Knowledge Base suggestions; mappings carry rationale, source links, and review state |
 | Output | Structured Python result and human-readable CLI output with mapping evidence |
+| Intelligence export | Deterministic JSON and Markdown exports for findings and pipeline results; raw evidence and source URLs are omitted |
 
 The classifier uses explicit aliases, not fuzzy text similarity. The current mappings are:
 
@@ -156,6 +157,21 @@ print([item.value for item in result.classification.knowledge_base.conditional_c
 `process_writeup` raises `WriteupValidationError` when schema validation fails. The returned `PipelineResult` contains the parsed document, extracted finding, and classification result.
 The optional `case_evidence` argument accepts the structured fact `user_controlled_object_key`; provide it only when the report supports that mechanism. Without it, CWE-639 remains a conditional candidate.
 
+## Export intelligence
+
+The offline export API produces a versioned JSON or Markdown representation of one or more findings. It accepts a `Finding`, a `PipelineResult`, or an iterable of either:
+
+```python
+from core.export import export_intelligence
+
+json_report = export_intelligence(result)
+markdown_report = export_intelligence([result], format="markdown")
+```
+
+The JSON root identifies the format as `ai-osf-intelligence` version `1.0`. Findings are ordered by identifier and canonical exported content; duplicate inputs are retained. Writeup-declared verification and classification are labeled separately from Knowledge Base mappings, and AI-OSF verification is explicitly reported as not performed. Evidence exports contain bounded provenance and integrity metadata, not raw evidence content or external source URLs. Impact/description text is omitted unless `include_impact=True`; enabling it may include untrusted writeup text, so callers should handle the returned string accordingly.
+
+Markdown output escapes untrusted strings for readable rendering. Neither format asserts that a finding is valid or independently verified: matching hashes establish recorded integrity only, and deterministic export does not establish factual accuracy. This representation is an AI-OSF format and does not claim compatibility with external reporting platforms. The API returns text and does not access files, networks, or external services.
+
 ## Knowledge base
 
 The current knowledge base combines Markdown research references with a small deterministic classification registry in `core/classification_engine.py`.
@@ -187,6 +203,7 @@ When adding research, retain source attribution, distinguish author-reported fro
 ├── assets/ai-osf-mark.svg        # Project mark used above
 ├── core/
 │   ├── classification_engine.py  # Exact alias registry and result models
+│   ├── export.py                 # Deterministic JSON and Markdown intelligence exports
 │   └── pipeline.py               # Validation, parsing, extraction, classification
 ├── integrations/                 # Integration package placeholder
 ├── knowledge/                    # Research notes and writeups
