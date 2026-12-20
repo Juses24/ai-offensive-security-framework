@@ -35,6 +35,7 @@ The project is under active development. It does not currently scan targets, run
 | Extraction | Vulnerability labels, affected endpoints, severity, impact, evidence, verification state, confidence, and source URL |
 | Evidence provenance | Stable evidence IDs, source-section locators, source-document and content SHA-256 digests; optional explicit origin, observation time, review and evidence verification state |
 | Classification | Exact alias matching for BOLA, IDOR, and BFLA; unknown labels remain unclassified |
+| Finding correlation | Optional deterministic API for explainable exact, strong, and contextual candidates; never merges findings |
 | Provenance | Original labels and source-declared references remain distinct from Knowledge Base suggestions; mappings carry rationale, source links, and review state |
 | Output | Structured Python result and human-readable CLI output with mapping evidence |
 
@@ -155,6 +156,23 @@ print([item.value for item in result.classification.knowledge_base.conditional_c
 
 `process_writeup` raises `WriteupValidationError` when schema validation fails. The returned `PipelineResult` contains the parsed document, extracted finding, and classification result.
 The optional `case_evidence` argument accepts the structured fact `user_controlled_object_key`; provide it only when the report supports that mechanism. Without it, CWE-639 remains a conditional candidate.
+
+## Correlate findings
+
+Correlation is an optional, offline API. It does not change `process_writeup`, Schema 1.0, extracted findings, or classification results. It compares only bounded title, vulnerability-label, and endpoint method/path fields from existing `Finding` objects:
+
+```python
+from core.correlation import correlate_findings
+
+candidates = correlate_findings([first_result.finding, second_result.finding])
+for candidate in candidates:
+    print(candidate.left_finding_id, candidate.right_finding_id)
+    print(candidate.strength, candidate.reason, candidate.matched_fields)
+```
+
+The versioned fingerprint uses Unicode NFC normalization, case folding and whitespace normalization for titles and vulnerability labels, and uppercasing for endpoint methods. Endpoint path case and slash distinctions are preserved. Evidence text, impact prose, URLs, provenance, severity, and verification declarations are excluded. Results are ordered deterministically and include stable candidate IDs, finding fingerprints, match reasons, matched field names, and limitations; they do not include normalized raw values.
+
+`exact` means the compared structured fields match. `strong` means vulnerability labels and non-empty endpoint context match while titles differ. `contextual` means vulnerability and endpoint context overlap, or the same title and vulnerability labels have conflicting endpoint context. Pairs without these signals are omitted. These are deterministic rule names, not probabilities. They do not establish that two findings share a root cause or are verified duplicates; review candidates before relating records. The engine never merges, edits, or reclassifies findings. Input, field, comparison, and result counts are bounded; over-limit or malformed inputs raise a sanitized `ValueError`.
 
 ## Knowledge base
 
