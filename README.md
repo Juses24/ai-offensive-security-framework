@@ -36,6 +36,7 @@ The project is under active development. It does not currently scan targets, run
 | Evidence provenance | Stable evidence IDs, source-section locators, source-document and content SHA-256 digests; optional explicit origin, observation time, review and evidence verification state |
 | Classification | Exact alias matching for BOLA, IDOR, and BFLA; unknown labels remain unclassified |
 | Intelligence search | Optional offline search over extracted findings with bounded text and structured filters |
+| Finding correlation | Optional deterministic API for explainable exact, strong, and contextual candidates; never merges findings |
 | Provenance | Original labels and source-declared references remain distinct from Knowledge Base suggestions; mappings carry rationale, source links, and review state |
 | Output | Structured Python result and human-readable CLI output with mapping evidence |
 
@@ -185,6 +186,23 @@ Free text is a case-insensitive substring search over the finding ID, title, imp
 Criteria use AND by default; `match="any"` uses OR across the supplied query and filters. An empty query/filter is ignored, and no active criteria returns all input records up to the result limit. Duplicate input occurrences are retained. Results sort deterministically by normalized finding ID and searchable fields; exact ties retain input order. The response includes the total matching count and whether `limit` truncated the results.
 
 Input collections, text fields, aggregate indexed text, query size, and result limits are bounded. Invalid structures and over-limit inputs raise sanitized `ValueError`s. Declared verification status is searchable only as declared input; search never verifies or elevates trust. Matching text is not evidence that findings share a cause or are duplicates.
+
+## Correlate findings
+
+Correlation is an optional, offline API. It does not change `process_writeup`, Schema 1.0, extracted findings, or classification results. It compares only bounded title, vulnerability-label, and endpoint method/path fields from existing `Finding` objects:
+
+```python
+from core.correlation import correlate_findings
+
+candidates = correlate_findings([first_result.finding, second_result.finding])
+for candidate in candidates:
+    print(candidate.left_finding_id, candidate.right_finding_id)
+    print(candidate.strength, candidate.reason, candidate.matched_fields)
+```
+
+The versioned fingerprint uses Unicode NFC normalization, case folding and whitespace normalization for titles and vulnerability labels, and uppercasing for endpoint methods. Endpoint path case and slash distinctions are preserved. Evidence text, impact prose, URLs, provenance, severity, and verification declarations are excluded. Results are ordered deterministically and include stable candidate IDs, finding fingerprints, match reasons, matched field names, and limitations; they do not include normalized raw values.
+
+`exact` means the compared structured fields match. `strong` means vulnerability labels and complete endpoint context (each endpoint has a method and path) match while titles differ. `contextual` means vulnerability and complete endpoint context overlap, or the same title and vulnerability labels provide a candidate when endpoint context is unavailable, incomplete, or differs. Missing or partial endpoint data is never described as an endpoint difference and does not count as a matched field. With the same title and vulnerability labels, no endpoints on either finding yields `same_title_and_vulnerability_endpoint_context_unavailable`; endpoint data present on only one side, or any endpoint missing a method or path, yields `same_title_and_vulnerability_endpoint_context_incomplete`. Complete but conflicting endpoint sets yield `same_title_and_vulnerability_with_endpoint_difference`. In these cases only `title` and `vulnerabilities` appear in `matched_fields`. For different titles, candidates require matching vulnerability labels and complete matching endpoint context; incomplete endpoint data is insufficient. These are deterministic rule names, not probabilities. They do not establish that two findings share a root cause or are verified duplicates; review candidates before relating records. The engine never merges, edits, or reclassifies findings. Input, field, comparison, and result counts are bounded; over-limit or malformed inputs raise a sanitized `ValueError`.
 
 ## Knowledge base
 
