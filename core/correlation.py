@@ -249,11 +249,21 @@ def correlate_findings(findings: Iterable[Finding]) -> tuple[CorrelationCandidat
         shared_vulnerabilities = set(left.vulnerabilities) & set(right.vulnerabilities)
         shared_endpoints = set(left.endpoints) & set(right.endpoints)
         same_endpoints = bool(left.endpoints) and left.endpoints == right.endpoints
+        left_endpoint_context_complete = bool(left.endpoints) and all(
+            method and path for method, path in left.endpoints
+        )
+        right_endpoint_context_complete = bool(right.endpoints) and all(
+            method and path for method, path in right.endpoints
+        )
+        endpoint_context_comparable = (
+            left_endpoint_context_complete and right_endpoint_context_complete
+        )
 
         if (
             same_title
             and same_vulnerabilities
             and same_endpoints
+            and endpoint_context_comparable
         ):
             strength: MatchStrength = "exact"
             reason = "same_title_vulnerabilities_and_endpoint_context"
@@ -261,20 +271,36 @@ def correlate_findings(findings: Iterable[Finding]) -> tuple[CorrelationCandidat
         elif (
             same_vulnerabilities
             and same_endpoints
+            and endpoint_context_comparable
             and left.title
             and right.title
         ):
             strength = "strong"
             reason = "same_vulnerabilities_and_endpoint_context_different_title"
             fields = ("vulnerabilities", "endpoints")
-        elif shared_vulnerabilities and shared_endpoints:
+        elif (
+            same_title
+            and same_vulnerabilities
+            and endpoint_context_comparable
+        ):
+            strength = "contextual"
+            reason = "same_title_and_vulnerability_with_endpoint_difference"
+            fields = ("title", "vulnerabilities")
+        elif (
+            shared_vulnerabilities
+            and shared_endpoints
+            and endpoint_context_comparable
+        ):
             strength = "contextual"
             reason = "shared_vulnerability_and_endpoint_context"
             fields = ("vulnerabilities", "endpoints")
         elif same_title and shared_vulnerabilities:
             strength = "contextual"
-            reason = "same_title_and_vulnerability_with_endpoint_difference"
-            fields = ("title", "vulnerabilities", "endpoints")
+            if not left.endpoints and not right.endpoints:
+                reason = "same_title_and_vulnerability_endpoint_context_unavailable"
+            else:
+                reason = "same_title_and_vulnerability_endpoint_context_incomplete"
+            fields = ("title", "vulnerabilities")
         else:
             continue
 

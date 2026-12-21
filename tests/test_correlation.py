@@ -118,6 +118,46 @@ def test_same_title_and_vulnerability_with_conflicting_endpoint_is_contextual():
 
     assert candidate.strength == "contextual"
     assert candidate.reason == "same_title_and_vulnerability_with_endpoint_difference"
+    assert candidate.matched_fields == ("title", "vulnerabilities")
+
+
+def test_same_title_and_vulnerability_without_endpoint_data_is_contextual():
+    candidate, = correlate_findings(
+        [
+            make_finding("a", endpoints=()),
+            make_finding("b", endpoints=()),
+        ]
+    )
+
+    assert candidate.strength == "contextual"
+    assert candidate.reason == "same_title_and_vulnerability_endpoint_context_unavailable"
+    assert candidate.matched_fields == ("title", "vulnerabilities")
+
+
+def test_one_missing_endpoint_context_is_incomplete_not_different():
+    candidate, = correlate_findings(
+        [
+            make_finding("a", endpoints=()),
+            make_finding("b", endpoints=(Endpoint("GET", "/api/records/{id}"),)),
+        ]
+    )
+
+    assert candidate.strength == "contextual"
+    assert candidate.reason == "same_title_and_vulnerability_endpoint_context_incomplete"
+    assert candidate.matched_fields == ("title", "vulnerabilities")
+
+
+def test_partial_endpoint_data_is_not_treated_as_comparable_context():
+    candidate, = correlate_findings(
+        [
+            make_finding("a", endpoints=(Endpoint("GET", ""),)),
+            make_finding("b", endpoints=(Endpoint("GET", "/api/records/{id}"),)),
+        ]
+    )
+
+    assert candidate.strength == "contextual"
+    assert candidate.reason == "same_title_and_vulnerability_endpoint_context_incomplete"
+    assert candidate.matched_fields == ("title", "vulnerabilities")
 
 
 @pytest.mark.parametrize(
