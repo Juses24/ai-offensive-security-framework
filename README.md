@@ -35,6 +35,7 @@ The project is under active development. It does not currently scan targets, run
 | Extraction | Vulnerability labels, affected endpoints, severity, impact, evidence, verification state, confidence, and source URL |
 | Evidence provenance | Stable evidence IDs, source-section locators, source-document and content SHA-256 digests; optional explicit origin, observation time, review and evidence verification state |
 | Classification | Exact alias matching for BOLA, IDOR, and BFLA; unknown labels remain unclassified |
+| Intelligence search | Optional offline search over extracted findings with bounded text and structured filters |
 | Finding correlation | Optional deterministic API for explainable exact, strong, and contextual candidates; never merges findings |
 | Provenance | Original labels and source-declared references remain distinct from Knowledge Base suggestions; mappings carry rationale, source links, and review state |
 | Output | Structured Python result and human-readable CLI output with mapping evidence |
@@ -157,6 +158,35 @@ print([item.value for item in result.classification.knowledge_base.conditional_c
 `process_writeup` raises `WriteupValidationError` when schema validation fails. The returned `PipelineResult` contains the parsed document, extracted finding, and classification result.
 The optional `case_evidence` argument accepts the structured fact `user_controlled_object_key`; provide it only when the report supports that mechanism. Without it, CWE-639 remains a conditional candidate.
 
+## Search findings
+
+The optional Intelligence Search API searches already-extracted `Finding` or `PipelineResult` objects. It does not read files, contact services, invoke AI, modify findings, or change classification. Search is lexical and structured; it is not semantic similarity or proof that findings are related.
+
+```python
+from core.search import SearchFilters, search_findings
+from tools.cli_utils import safe_terminal_text
+
+response = search_findings(
+    processed_results,
+    query="object access",
+    filters=SearchFilters(cwe="CWE-639", severity="high"),
+    match="all",
+    limit=50,
+)
+
+for result in response.results:
+    print(safe_terminal_text(result.finding.writeup_id), result.matched_fields)
+print(response.total_matches, response.truncated)
+```
+
+Free text is a case-insensitive substring search over the finding ID, title, impact/description, vulnerability labels, severity, endpoint method/path, and declared `verification_status`. Evidence content, source URLs, and the `independently_reproduced` boolean are excluded. Search results do not include snippets or content in their normal representation. A result retains the original finding and optional classification object for deliberate use; callers should still handle those source values as untrusted and sensitive.
+
+`SearchFilters` supports title and description substring filters, and exact case-insensitive vulnerability, CWE, OWASP, severity, finding ID, and declared verification status filters. CWE and OWASP matching is exact after conservative Unicode NFC, whitespace, and case normalization; a partial identifier does not match. CWE/OWASP search is available when a `PipelineResult` supplies classification data; direct `Finding` inputs do not have those fields. Source-declared classifications, ordinary Knowledge Base mappings, conditional CWE candidates, and reference-only CWE entries remain distinguishable in `matched_fields`. No technology filter is available because the current finding model has no structured technology field.
+
+Criteria use AND by default; `match="any"` uses OR across the supplied query and filters. An empty query/filter is ignored, and no active criteria returns all input records up to the result limit. Duplicate input occurrences are retained. Results sort deterministically by normalized finding ID and searchable fields; exact ties retain input order. The response includes the total matching count and whether `limit` truncated the results.
+
+Input collections, text fields, aggregate indexed text, query size, and result limits are bounded. Invalid structures and over-limit inputs raise sanitized `ValueError`s. Declared verification status is searchable only as declared input; search never verifies or elevates trust. Matching text is not evidence that findings share a cause or are duplicates.
+
 ## Correlate findings
 
 Correlation is an optional, offline API. It does not change `process_writeup`, Schema 1.0, extracted findings, or classification results. It compares only bounded title, vulnerability-label, and endpoint method/path fields from existing `Finding` objects:
@@ -205,6 +235,7 @@ When adding research, retain source attribution, distinguish author-reported fro
 ├── assets/ai-osf-mark.svg        # Project mark used above
 ├── core/
 │   ├── classification_engine.py  # Exact alias registry and result models
+│   ├── search.py                 # Deterministic offline finding search
 │   └── pipeline.py               # Validation, parsing, extraction, classification
 ├── integrations/                 # Integration package placeholder
 ├── knowledge/                    # Research notes and writeups
