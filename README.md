@@ -170,7 +170,7 @@ markdown_report = export_intelligence([result], format="markdown")
 
 The JSON root identifies the format as `ai-osf-intelligence` version `1.0`. Findings are ordered by identifier and canonical exported content; duplicate inputs are retained. Writeup-declared verification and classification are labeled separately from Knowledge Base mappings, and AI-OSF verification is explicitly reported as not performed. Evidence exports contain bounded provenance and integrity metadata, not raw evidence content or external source URLs. Impact/description text is omitted unless `include_impact=True`; enabling it may include untrusted writeup text, so callers should handle the returned string accordingly.
 
-Markdown output escapes untrusted strings for readable rendering. Neither format asserts that a finding is valid or independently verified: matching hashes establish recorded integrity only, and deterministic export does not establish factual accuracy. This representation is an AI-OSF format and does not claim compatibility with external reporting platforms. The API returns text and does not access files, networks, or external services.
+Markdown output escapes untrusted strings for readable rendering. The aggregate export payload and final rendered output are each limited to 8 MiB, including any expansion caused by JSON or Markdown escaping. Neither format asserts that a finding is valid or independently verified: matching hashes establish recorded integrity only, and deterministic export does not establish factual accuracy. This representation is an AI-OSF format and does not claim compatibility with external reporting platforms. The API returns text and does not access files, networks, or external services.
 
 ## Knowledge base
 

@@ -548,4 +548,7 @@ def export_intelligence(
         "export_version": EXPORT_VERSION,
         "findings": payload_findings,
     }
-    return _RENDERERS[format](payload)
+    rendered = _RENDERERS[format](payload)
+    if len(rendered) > MAX_EXPORT_CHARS:
+        raise ValueError("Export output exceeds the supported size")
+    return rendered

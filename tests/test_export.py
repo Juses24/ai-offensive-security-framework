@@ -311,6 +311,17 @@ def test_aggregate_export_size_is_bounded():
         export_intelligence(findings)
 
 
+@pytest.mark.parametrize("format", ["json", "markdown"])
+def test_rendered_export_size_is_bounded_after_escaping(format):
+    findings = [
+        make_finding(f"control-{index:04d}", title="\x00" * 4_096)
+        for index in range(400)
+    ]
+
+    with pytest.raises(ValueError, match="output exceeds the supported size"):
+        export_intelligence(findings, format=format)
+
+
 def test_export_does_not_mutate_source_findings_or_classification():
     result = make_pipeline_result()
     finding = result.finding
