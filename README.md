@@ -96,8 +96,8 @@ git clone https://github.com/Juses24/ai-offensive-security-framework.git
 cd ai-offensive-security-framework
 python3.14 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m tools.ai_osf process knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
+python -m pip install .
+ai-osf process knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
 ```
 
 On Windows PowerShell, activate the environment with:
@@ -110,9 +110,16 @@ The sample writeup is an analysis of a public report. Its technical claims are m
 
 ## Install
 
-AI-OSF is currently run from a source checkout. The repository does not publish release artifacts. Supported Python versions are CPython 3.11 through 3.15.
+AI-OSF can be installed from a source checkout; the repository does not publish release artifacts. Supported Python versions are CPython 3.11 through 3.15.
 
-Install the pinned `uv` version (`0.13.17`), then create the virtual environment from the committed lockfile:
+For a standard local install, run this from the repository root in an activated virtual environment:
+
+```bash
+python -m pip install .
+ai-osf --help
+```
+
+For development, install the pinned `uv` version (`0.13.17`), then sync the committed lockfile. This installs the project and its console command in the environment:
 
 ```bash
 uv sync --locked --all-groups
@@ -122,11 +129,20 @@ The lockfile contains exact versions and artifact hashes for runtime and develop
 
 ## Use the CLI
 
+Inspect the command structure and installed version:
+
+```bash
+ai-osf --help
+ai-osf --version
+```
+
 Process and classify a writeup:
 
 ```bash
-python -m tools.ai_osf process knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
+ai-osf process knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
 ```
+
+`python -m tools.ai_osf` remains available for source-checkout use.
 
 Validate a writeup without running extraction or classification:
 

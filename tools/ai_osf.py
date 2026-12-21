@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 
 import argparse
+import sys
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from core.pipeline import process_writeup
+from core.pipeline import WriteupValidationError, process_writeup
 from tools.cli_utils import safe_terminal_text
+
+
+try:
+    __version__ = version("ai-osf")
+except PackageNotFoundError:
+    # Keep source-checkout invocation useful before the project is installed.
+    __version__ = "0.1.0"
 
 
 def format_value(value):
@@ -105,10 +114,16 @@ def display_result(result):
     print("\n============================")
 
 
-def main():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ai-osf",
-        description="AI Offensive Security Framework CLI",
+        description="Process and classify local security writeups.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="show the installed version and exit",
     )
 
     subparsers = parser.add_subparsers(
@@ -127,7 +142,12 @@ def main():
         help="Path to the Markdown writeup",
     )
 
-    args = parser.parse_args()
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
 
     if args.command == "process":
         try:
@@ -135,8 +155,11 @@ def main():
             display_result(result)
             return 0
 
-        except Exception as error:
-            print(f"[ERROR] {safe_terminal_text(error)}")
+        except WriteupValidationError as error:
+            print(
+                f"ai-osf: error: {safe_terminal_text(error)}",
+                file=sys.stderr,
+            )
             return 1
 
     return 0

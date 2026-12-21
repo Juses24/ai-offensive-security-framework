@@ -44,6 +44,32 @@ def test_cli_processes_writeup_successfully():
     assert "cwe.mitre.org/data/definitions/639.html" in result.stdout
 
 
+def test_cli_help_lists_process_command():
+    result = subprocess.run(
+        [sys.executable, "-m", "tools.ai_osf", "--help"],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode == 0
+    assert "usage: ai-osf" in result.stdout
+    assert "--version" in result.stdout
+    assert "process" in result.stdout
+
+
+def test_cli_version_reports_project_version():
+    result = subprocess.run(
+        [sys.executable, "-m", "tools.ai_osf", "--version"],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.strip() == "ai-osf 0.1.0"
+
+
 def test_cli_handles_missing_writeup():
     missing_path = PROJECT_ROOT / "nonexistent-writeup.md"
 
@@ -61,7 +87,7 @@ def test_cli_handles_missing_writeup():
     )
 
     assert result.returncode == 1
-    assert "[ERROR]" in result.stdout
+    assert "ai-osf: error:" in result.stderr
 
 
 def test_cli_rejects_invalid_writeup(tmp_path):
@@ -89,8 +115,8 @@ def test_cli_rejects_invalid_writeup(tmp_path):
     )
 
     assert result.returncode == 1
-    assert "[ERROR]" in result.stdout
-    assert "Field 'title' cannot be empty" in result.stdout
+    assert "ai-osf: error:" in result.stderr
+    assert "Field 'title' cannot be empty" in result.stderr
 
 
 def test_cli_does_not_echo_invalid_metadata_values(tmp_path):
@@ -109,8 +135,9 @@ def test_cli_does_not_echo_invalid_metadata_values(tmp_path):
     )
 
     assert result.returncode == 1
-    assert "Invalid severity value" in result.stdout
-    assert "AUDIT_REDACTION_MARKER" not in result.stdout
+    assert "ai-osf: error:" in result.stderr
+    assert "Invalid severity value" in result.stderr
+    assert "AUDIT_REDACTION_MARKER" not in result.stderr
 
 
 def test_cli_omits_external_evidence_url_that_may_contain_secrets(tmp_path):
