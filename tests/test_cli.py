@@ -62,6 +62,62 @@ def test_cli_help_lists_process_command():
     assert "validate" in result.stdout
 
 
+def test_cli_process_help_lists_case_evidence():
+    result = subprocess.run(
+        [sys.executable, "-m", "tools.ai_osf", "process", "--help"],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode == 0
+    assert "--case-evidence" in result.stdout
+    assert "user_controlled_object_key" in result.stdout
+
+
+def test_cli_process_accepts_explicit_case_evidence():
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tools.ai_osf",
+            "process",
+            "--case-evidence",
+            "user_controlled_object_key",
+            str(WRITEUP_PATH),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode == 0
+    assert "CWE Suggestions: CWE-639" in result.stdout
+    assert "CWE Conditional Candidates: None" in result.stdout
+
+
+def test_cli_process_rejects_unknown_case_evidence():
+    marker = "SENSITIVE_UNSUPPORTED_FACT"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tools.ai_osf",
+            "process",
+            "--case-evidence",
+            marker,
+            str(WRITEUP_PATH),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode != 0
+    assert "only supported evidence facts" in result.stderr
+    assert marker not in result.stderr
+
+
 def test_cli_version_reports_project_version():
     result = subprocess.run(
         [sys.executable, "-m", "tools.ai_osf", "--version"],
