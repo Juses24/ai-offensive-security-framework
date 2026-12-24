@@ -142,6 +142,14 @@ Process and classify a writeup:
 ai-osf process knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
 ```
 
+When a report supports the structured fact that a user-controlled key selects another user's object, explicitly provide it on the command line:
+
+```bash
+ai-osf process --case-evidence user_controlled_object_key knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
+```
+
+This evidence fact is accepted only for classification; it does not independently verify the writeup or any evidence item. Unknown evidence facts are rejected by the CLI.
+
 `python -m tools.ai_osf` remains available for source-checkout use.
 
 Validate a writeup without running extraction or classification:
