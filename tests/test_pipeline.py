@@ -103,6 +103,39 @@ def test_pipeline_processes_writeup(tmp_path):
     assert evidence.verification_status == "unverified"
 
 
+@pytest.mark.parametrize("kind", ["missing", "directory"])
+def test_pipeline_read_failures_do_not_echo_sensitive_paths(tmp_path, kind):
+    if kind == "missing":
+        path = tmp_path / "SENSITIVE_MISSING_PATH_MARKER.md"
+    else:
+        path = tmp_path / "SENSITIVE_DIRECTORY_PATH_MARKER"
+        path.mkdir()
+
+    with pytest.raises(WriteupValidationError) as raised:
+        process_writeup(path)
+
+    diagnostic = str(raised.value)
+    assert "SENSITIVE_" not in diagnostic
+    assert "File not found" in diagnostic
+
+
+def test_pipeline_unreadable_file_error_is_stable(tmp_path, monkeypatch):
+    path = tmp_path / "SENSITIVE_UNREADABLE_PATH_MARKER.md"
+    path.write_text("synthetic", encoding="utf-8")
+
+    def fail_read(_path):
+        raise PermissionError("SENSITIVE_OS_ERROR_MARKER")
+
+    monkeypatch.setattr(pipeline_module, "read_writeup_bytes", fail_read)
+
+    with pytest.raises(WriteupValidationError) as raised:
+        process_writeup(path)
+
+    diagnostic = str(raised.value)
+    assert "Unable to read writeup" in diagnostic
+    assert "SENSITIVE_" not in diagnostic
+
+
 def test_pipeline_uses_only_explicit_evidence_provenance(tmp_path):
     path = create_test_writeup(tmp_path)
     content = path.read_text(encoding="utf-8")

@@ -13,7 +13,7 @@ dependencies = ["PyYAML==6.0.5"]
 ai-osf = "tools.ai_osf:main"
 
 [tool.setuptools]
-packages = ["core", "tools"]
+packages = ["agents", "core", "tools"]
 
 [dependency-groups]
 dev = ["pytest==9.2.0"]

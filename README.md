@@ -256,6 +256,32 @@ The versioned fingerprint uses Unicode NFC normalization, case folding and white
 
 `exact` means the compared structured fields match. `strong` means vulnerability labels and complete endpoint context (each endpoint has a method and path) match while titles differ. `contextual` means vulnerability and complete endpoint context overlap, or the same title and vulnerability labels provide a candidate when endpoint context is unavailable, incomplete, or differs. Missing or partial endpoint data is never described as an endpoint difference and does not count as a matched field. With the same title and vulnerability labels, no endpoints on either finding yields `same_title_and_vulnerability_endpoint_context_unavailable`; endpoint data present on only one side, or any endpoint missing a method or path, yields `same_title_and_vulnerability_endpoint_context_incomplete`. Complete but conflicting endpoint sets yield `same_title_and_vulnerability_with_endpoint_difference`. In these cases only `title` and `vulnerabilities` appear in `matched_fields`. For different titles, candidates require matching vulnerability labels and complete matching endpoint context; incomplete endpoint data is insufficient. These are deterministic rule names, not probabilities. They do not establish that two findings share a root cause or are verified duplicates; review candidates before relating records. The engine never merges, edits, or reclassifies findings. Input, field, comparison, and result counts are bounded; over-limit or malformed inputs raise a sanitized `ValueError`.
 
+## Agent integration foundation
+
+The `agents` package provides a minimal, provider-independent contract for future offline integrations. Providers implement the `Agent` protocol and advertise capabilities from `AgentCapability`; AI-OSF does not execute provider commands or make network requests.
+
+```python
+from agents import (
+    AgentCapability,
+    AgentRequest,
+    MockSecurityAgent,
+)
+
+request = AgentRequest(
+    request_id="synthetic-request-001",
+    capability=AgentCapability.ANALYZE_WRITEUP,
+    writeup_id="synthetic-writeup-001",
+    input_text="Synthetic local writeup text",
+    declared_verification_status="author_reported",
+)
+
+response = MockSecurityAgent().analyze(request)
+```
+
+`AgentRequest` contains a bounded logical writeup identifier, one declared capability, bounded untrusted input text, and the writeup's declared verification status. `AgentResponse` contains proposal-only findings, logical evidence references, and warnings. It has no independent-verification field, and agent proposals do not modify AI-OSF findings or elevate declared evidence verification.
+
+The current `MockSecurityAgent` is deterministic and performs no external operations. It is for contract tests and local integration development only. Provider implementations must preserve source identity and provenance, reject malformed or over-limit input, emit no raw secret-bearing URLs, and remain separate from core parsing, classification, correlation, search, export, and schema validation. A future normalization layer will map external proposals only after explicit review; it is not implemented by this foundation.
+
 ## Knowledge base
 
 The current knowledge base combines Markdown research references with a small deterministic classification registry in `core/classification_engine.py`.

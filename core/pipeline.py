@@ -51,10 +51,10 @@ def process_writeup(
         source_bytes = read_writeup_bytes(path)
     except (WriteupInputTooLargeError, WriteupInputChangedError) as exc:
         raise WriteupValidationError([str(exc)]) from exc
-    except OSError as exc:
+    except OSError:
         if not path.is_file():
-            raise WriteupValidationError([f"File not found: {path}"]) from exc
-        raise WriteupValidationError([f"Unable to read writeup: {exc}"]) from exc
+            raise WriteupValidationError(["File not found"])
+        raise WriteupValidationError(["Unable to read writeup"])
 
     errors = validate_writeup(path, source_bytes=source_bytes)
 
