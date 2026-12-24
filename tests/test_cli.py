@@ -2,6 +2,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import tools.ai_osf as ai_osf
+from tools.writeup_input import MAX_WRITEUP_SIZE_BYTES
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,6 +59,7 @@ def test_cli_help_lists_process_command():
     assert "usage: ai-osf" in result.stdout
     assert "--version" in result.stdout
     assert "process" in result.stdout
+    assert "validate" in result.stdout
 
 
 def test_cli_version_reports_project_version():
@@ -180,3 +184,144 @@ def test_cli_escapes_terminal_controls_in_untrusted_title(tmp_path):
     assert result.returncode == 0
     assert "\x1b" not in result.stdout
     assert r"\u001b[2J" in result.stdout
+
+
+def test_cli_validate_accepts_valid_writeup():
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tools.ai_osf",
+            "validate",
+            str(WRITEUP_PATH),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.strip() == "Valid writeup."
+    assert result.stderr == ""
+
+
+def test_cli_validate_rejects_invalid_writeup_without_echoing_metadata(tmp_path):
+    marker = "SENSITIVE_METADATA_MARKER"
+    content = WRITEUP_PATH.read_text(encoding="utf-8").replace(
+        'value: "medium"',
+        f'value: "{marker}"',
+    )
+    writeup_path = tmp_path / "invalid-writeup.md"
+    writeup_path.write_text(content, encoding="utf-8")
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tools.ai_osf",
+            "validate",
+            str(writeup_path),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "Invalid severity value" in result.stderr
+    assert marker not in result.stderr
+    assert str(writeup_path) not in result.stderr
+
+
+def test_cli_validate_handles_missing_path_without_echoing_it(tmp_path):
+    missing_path = tmp_path / "SENSITIVE_PATH_MARKER.md"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tools.ai_osf",
+            "validate",
+            str(missing_path),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "Unable to read writeup" in result.stderr
+    assert "SENSITIVE_PATH_MARKER" not in result.stderr
+
+
+def test_cli_validate_rejects_malformed_and_oversized_files_safely(tmp_path):
+    malformed_path = tmp_path / "malformed.md"
+    malformed_path.write_text(
+        '---\nvalue: "SENSITIVE_CONTENT_MARKER\n---\n',
+        encoding="utf-8",
+    )
+    oversized_path = tmp_path / "oversized.md"
+    oversized_path.write_bytes(b"x" * (MAX_WRITEUP_SIZE_BYTES + 1))
+
+    for path, expected_error, unexpected_content in (
+        (malformed_path, "Invalid YAML front matter", "SENSITIVE_CONTENT_MARKER"),
+        (oversized_path, "maximum input size", None),
+    ):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "tools.ai_osf",
+                "validate",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=PROJECT_ROOT,
+        )
+
+        assert result.returncode != 0
+        assert result.stdout == ""
+        assert expected_error in result.stderr
+        if unexpected_content is not None:
+            assert unexpected_content not in result.stderr
+
+
+def test_cli_validate_rejects_non_file_path_without_echoing_it(tmp_path):
+    directory_path = tmp_path / "SENSITIVE_DIRECTORY_MARKER"
+    directory_path.mkdir()
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tools.ai_osf",
+            "validate",
+            str(directory_path),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=PROJECT_ROOT,
+    )
+
+    assert result.returncode != 0
+    assert "Unable to read writeup" in result.stderr
+    assert "SENSITIVE_DIRECTORY_MARKER" not in result.stderr
+
+
+def test_cli_validate_handles_read_errors_without_echoing_exception(
+    monkeypatch, capsys, tmp_path
+):
+    def fail_read(_path):
+        raise PermissionError("SENSITIVE_PATH_MARKER")
+
+    monkeypatch.setattr(ai_osf, "validate_writeup", fail_read)
+
+    assert ai_osf.main(["validate", str(tmp_path / "writeup.md")]) == 1
+    captured = capsys.readouterr()
+
+    assert captured.out == ""
+    assert "Unable to read writeup" in captured.err
+    assert "SENSITIVE_PATH_MARKER" not in captured.err

@@ -147,8 +147,10 @@ ai-osf process knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
 Validate a writeup without running extraction or classification:
 
 ```bash
-python -m tools.writeup_validator knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
+ai-osf validate knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
 ```
+
+The `validate` command reuses the Schema 1.0 validator and does not extract or classify findings. Valid writeups print a concise success message; invalid or unreadable files return a non-zero status with diagnostics that do not echo the file path or writeup content. Inputs larger than 5 MiB are rejected. The standalone `python -m tools.writeup_validator` command remains available.
 
 The processing command prints finding fields, source-report classifications, Knowledge Base suggestions, and related concepts. It omits external evidence URLs from normal CLI output because URLs can contain credentials or tokens; the full reference remains available on the Python result. Validation errors are reported in the terminal and return a non-zero exit status.
 

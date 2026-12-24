@@ -7,6 +7,7 @@ from pathlib import Path
 
 from core.pipeline import WriteupValidationError, process_writeup
 from tools.cli_utils import safe_terminal_text
+from tools.writeup_validator import validate_writeup
 
 
 try:
@@ -142,12 +143,44 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to the Markdown writeup",
     )
 
+    validate_parser = subparsers.add_parser(
+        "validate",
+        help="Validate a Schema 1.0 writeup",
+    )
+    validate_parser.add_argument(
+        "writeup",
+        type=Path,
+        help="Path to the Markdown writeup",
+    )
+
     return parser
+
+
+def validate_writeup_cli(path: Path) -> int:
+    """Validate a writeup without printing its content or filesystem path."""
+    try:
+        errors = validate_writeup(path)
+    except OSError:
+        errors = ["Unable to read writeup"]
+
+    if errors:
+        print("ai-osf: error: writeup validation failed", file=sys.stderr)
+        for error in errors:
+            if error.startswith(("File not found:", "Unable to read writeup:")):
+                error = "Unable to read writeup"
+            print(f"  - {safe_terminal_text(error)}", file=sys.stderr)
+        return 1
+
+    print("Valid writeup.")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "validate":
+        return validate_writeup_cli(args.writeup)
 
     if args.command == "process":
         try:
