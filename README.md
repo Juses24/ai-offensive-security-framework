@@ -136,6 +136,16 @@ ai-osf --help
 ai-osf --version
 ```
 
+### Command reference
+
+| Command | Purpose | Exit status |
+|---|---|---|
+| `ai-osf process <writeup> [--case-evidence FACT]` | Validate, parse, extract, and classify a writeup | `0` on success; non-zero on validation or input failure |
+| `ai-osf validate <writeup>` | Run Schema 1.0 validation only | `0` for valid input; non-zero for invalid or inaccessible input |
+| `ai-osf --help` | Display commands and options | `0` |
+| `ai-osf --version` | Display the installed version | `0` |
+| `python -m tools.ai_osf <command>` | Run the CLI from a source checkout | Same exit behavior as the installed command |
+
 Process and classify a writeup:
 
 ```bash
