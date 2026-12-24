@@ -5,6 +5,7 @@ import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from core.classification_engine import CASE_EVIDENCE_FACTS
 from core.pipeline import WriteupValidationError, process_writeup
 from tools.cli_utils import safe_terminal_text
 from tools.writeup_validator import validate_writeup
@@ -142,6 +143,17 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Path to the Markdown writeup",
     )
+    process_parser.add_argument(
+        "--case-evidence",
+        action="append",
+        default=[],
+        metavar="FACT",
+        help=(
+            "Explicit structured evidence fact used by classification "
+            "(repeatable; supported: "
+            f"{', '.join(sorted(CASE_EVIDENCE_FACTS))})"
+        ),
+    )
 
     validate_parser = subparsers.add_parser(
         "validate",
@@ -183,8 +195,18 @@ def main(argv: list[str] | None = None) -> int:
         return validate_writeup_cli(args.writeup)
 
     if args.command == "process":
+        unsupported_evidence = (
+            set(args.case_evidence) - CASE_EVIDENCE_FACTS
+        )
+        if unsupported_evidence:
+            parser.error(
+                "--case-evidence accepts only supported evidence facts"
+            )
         try:
-            result = process_writeup(args.writeup)
+            result = process_writeup(
+                args.writeup,
+                case_evidence=frozenset(args.case_evidence),
+            )
             display_result(result)
             return 0
 
