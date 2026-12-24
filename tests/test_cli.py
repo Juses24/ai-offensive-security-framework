@@ -75,7 +75,7 @@ def test_cli_version_reports_project_version():
 
 
 def test_cli_handles_missing_writeup():
-    missing_path = PROJECT_ROOT / "nonexistent-writeup.md"
+    missing_path = PROJECT_ROOT / "SENSITIVE_PATH_MARKER.md"
 
     result = subprocess.run(
         [
@@ -92,6 +92,7 @@ def test_cli_handles_missing_writeup():
 
     assert result.returncode == 1
     assert "ai-osf: error:" in result.stderr
+    assert "SENSITIVE_PATH_MARKER" not in result.stderr
 
 
 def test_cli_rejects_invalid_writeup(tmp_path):
