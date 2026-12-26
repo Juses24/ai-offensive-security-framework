@@ -6,6 +6,16 @@ from agents import (
     MockSecurityAgent,
 )
 from agents.protocol import MAX_AGENT_INPUT_BYTES
+from agents.normalization import (
+    NORMALIZATION_FORMAT,
+    NORMALIZATION_VERSION,
+    normalize_agent_payload,
+)
+from core.evidence import EvidenceItem, SourceReference
+from core.classification_engine import classify_finding
+from core.correlation import correlate_findings
+from core.export import export_intelligence
+from core.search import SearchFilters, search_findings
 
 
 def test_mock_agent_returns_deterministic_proposal():
@@ -97,3 +107,150 @@ def test_agent_response_has_no_independent_verification_field():
     )
 
     assert not hasattr(response, "independently_verified")
+
+
+def make_evidence(finding_id="test-writeup-001"):
+    source = SourceReference(
+        document_id=finding_id,
+        locator="body#Technical Evidence",
+        document_sha256="a" * 64,
+        external_url="https://example.com/report?token=secret",
+    )
+    return EvidenceItem.create(
+        finding_id=finding_id,
+        evidence_type="technical_evidence",
+        content="Synthetic evidence only",
+        source_reference=source,
+    )
+
+
+def agent_payload():
+    return {
+        "format": NORMALIZATION_FORMAT,
+        "version": NORMALIZATION_VERSION,
+        "agent": {"id": "synthetic-agent"},
+        "request": {
+            "id": "request-normalize-001",
+            "writeup_id": "test-writeup-001",
+            "declared_verification_status": "author_reported",
+        },
+        "findings": [
+            {
+                "title": "Synthetic BOLA finding",
+                "description": "Synthetic description",
+                "vulnerability_labels": ["BOLA"],
+                "severity": "high",
+                "confidence": "medium",
+                "endpoints": [
+                    {"method": "get", "path": "/api/users/{id}"}
+                ],
+                "evidence_references": [
+                    "evi_placeholder",
+                ],
+                "metadata": {"provider_case_id": "case-001"},
+            }
+        ],
+        "warnings": ["Synthetic warning"],
+    }
+
+
+def test_normalize_payload_is_deterministic_and_preserves_evidence():
+    evidence = make_evidence()
+    payload = agent_payload()
+    payload["findings"][0]["evidence_references"] = [evidence.evidence_id]
+
+    first = normalize_agent_payload(payload, evidence_items=(evidence,))
+    second = normalize_agent_payload(payload, evidence_items=(evidence,))
+
+    assert first == second
+    assert len(first.findings) == 1
+    finding = first.findings[0]
+    assert finding.writeup_id == "test-writeup-001"
+    assert finding.title == "Synthetic BOLA finding"
+    assert finding.vulnerabilities == ["BOLA"]
+    assert finding.endpoints[0].method == "GET"
+    assert finding.evidence_items == [evidence]
+    assert finding.verification_status == "author_reported"
+    assert finding.independently_reproduced is False
+    assert evidence.verify_integrity()
+    assert first.source_agent_id == "synthetic-agent"
+    assert "finding.metadata.provider_case_id" in first.quarantined_fields
+
+
+def test_normalize_payload_quarantines_unknown_fields_and_bad_references():
+    payload = agent_payload()
+    payload["unknown_top"] = {"raw": "not discarded silently"}
+    payload["findings"][0]["provider_unknown"] = "marker"
+    payload["findings"][0]["evidence_references"] = ["missing-reference"]
+
+    result = normalize_agent_payload(payload)
+
+    assert "unknown_top" in result.quarantined_fields
+    assert "findings[0].provider_unknown" in result.quarantined_fields
+    assert any(
+        "unresolved_evidence_reference" in field
+        for field in result.quarantined_fields
+    )
+
+
+def test_normalize_payload_rejects_malformed_and_oversized_inputs():
+    malformed = [
+        b"\xff",
+        b'{"format":"bad"}',
+        b'{"format":"ai-osf-agent-result","format":"duplicate"}',
+    ]
+    for payload in malformed:
+        try:
+            normalize_agent_payload(payload)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("malformed agent payload was accepted")
+
+    deeply_nested = {"format": NORMALIZATION_FORMAT}
+    for _ in range(40):
+        deeply_nested = {"nested": deeply_nested}
+    try:
+        normalize_agent_payload(deeply_nested)
+    except ValueError as error:
+        assert "nesting" in str(error)
+    else:
+        raise AssertionError("deeply nested agent payload was accepted")
+
+    try:
+        normalize_agent_payload("x" * (1024 * 1024 + 1))
+    except ValueError as error:
+        assert "input limit" in str(error)
+    else:
+        raise AssertionError("oversized agent payload was accepted")
+
+
+def test_normalized_finding_integrates_without_verification_escalation():
+    evidence = make_evidence()
+    payload = agent_payload()
+    payload["findings"][0]["evidence_references"] = [evidence.evidence_id]
+    result = normalize_agent_payload(payload, evidence_items=(evidence,))
+    finding = result.findings[0]
+    classification = classify_finding(
+        finding,
+        {"category": "api_security", "vulnerability": ["BOLA"]},
+    )
+
+    assert finding.verification_status == "author_reported"
+    assert finding.independently_reproduced is False
+    assert finding.evidence_items[0].verification_status == "unverified"
+    assert classification.normalized_vulnerabilities == [
+        "Broken Object Level Authorization"
+    ]
+
+    response = search_findings(
+        [finding],
+        query="BOLA",
+        filters=SearchFilters(severity="high"),
+    )
+    assert response.total_matches == 1
+
+    exported = export_intelligence(finding)
+    assert "Synthetic evidence only" not in exported
+    assert "secret" not in exported
+    assert "verification_by_ai_osf" in exported
