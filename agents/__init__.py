@@ -8,6 +8,15 @@ from .protocol import (
     AgentRequest,
     AgentResponse,
 )
+from .normalization import (
+    AgentNormalizationResult,
+    NORMALIZATION_FORMAT,
+    NORMALIZATION_VERSION,
+    normalize_agent_payload,
+    normalize_agent_response,
+    parse_agent_payload,
+)
+from .adapters import AgentResultAdapter, normalize_agent_output
 
 __all__ = [
     "Agent",
@@ -16,4 +25,12 @@ __all__ = [
     "AgentRequest",
     "AgentResponse",
     "MockSecurityAgent",
+    "AgentNormalizationResult",
+    "NORMALIZATION_FORMAT",
+    "NORMALIZATION_VERSION",
+    "normalize_agent_payload",
+    "normalize_agent_response",
+    "parse_agent_payload",
+    "AgentResultAdapter",
+    "normalize_agent_output",
 ]

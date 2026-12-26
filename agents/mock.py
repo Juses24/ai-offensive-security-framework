@@ -39,4 +39,8 @@ class MockSecurityAgent:
             capability=request.capability,
             proposals=(proposal,),
             warnings=("Mock output is not evidence or independently verified.",),
+            writeup_id=request.writeup_id,
+            declared_verification_status=(
+                request.declared_verification_status
+            ),
         )

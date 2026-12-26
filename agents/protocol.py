@@ -11,6 +11,9 @@ MAX_AGENT_INPUT_BYTES = 1024 * 1024
 MAX_AGENT_OUTPUT_ITEMS = 50
 MAX_AGENT_TEXT_CHARS = 16 * 1024
 MAX_AGENT_REFERENCE_CHARS = 1024
+AGENT_DECLARED_VERIFICATION_STATUSES = frozenset(
+    {"author_reported", "analyzed", "independently_reproduced", "unknown"}
+)
 
 
 class AgentCapability(str, Enum):
@@ -43,13 +46,23 @@ class AgentRequest:
             raise ValueError("agent writeup ID is too long")
         if not isinstance(self.input_text, str):
             raise ValueError("agent input text must be a string")
-        if len(self.input_text.encode("utf-8")) > MAX_AGENT_INPUT_BYTES:
+        try:
+            input_size = len(self.input_text.encode("utf-8"))
+        except UnicodeEncodeError as error:
+            raise ValueError("agent input text contains invalid Unicode") from error
+        if input_size > MAX_AGENT_INPUT_BYTES:
             raise ValueError("agent input text exceeds the input limit")
         if self.declared_verification_status is not None and (
             not isinstance(self.declared_verification_status, str)
             or len(self.declared_verification_status) > 128
         ):
             raise ValueError("declared verification status is invalid")
+        if (
+            self.declared_verification_status is not None
+            and self.declared_verification_status
+            not in AGENT_DECLARED_VERIFICATION_STATUSES
+        ):
+            raise ValueError("declared verification status is unsupported")
 
 
 @dataclass(frozen=True)
@@ -99,6 +112,8 @@ class AgentResponse:
     capability: AgentCapability
     proposals: tuple[AgentFindingProposal, ...] = ()
     warnings: tuple[str, ...] = ()
+    writeup_id: str = "agent-response"
+    declared_verification_status: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.agent_id, str) or not self.agent_id.strip():
@@ -124,6 +139,21 @@ class AgentResponse:
                 raise ValueError("agent warning is invalid")
             if len(warning) > MAX_AGENT_TEXT_CHARS:
                 raise ValueError("agent warning is too long")
+        if not isinstance(self.writeup_id, str) or not self.writeup_id.strip():
+            raise ValueError("agent response writeup ID cannot be empty")
+        if len(self.writeup_id) > 128:
+            raise ValueError("agent response writeup ID is too long")
+        if self.declared_verification_status is not None and (
+            not isinstance(self.declared_verification_status, str)
+            or len(self.declared_verification_status) > 128
+        ):
+            raise ValueError("declared verification status is invalid")
+        if (
+            self.declared_verification_status is not None
+            and self.declared_verification_status
+            not in AGENT_DECLARED_VERIFICATION_STATUSES
+        ):
+            raise ValueError("declared verification status is unsupported")
 
 
 class Agent(Protocol):
