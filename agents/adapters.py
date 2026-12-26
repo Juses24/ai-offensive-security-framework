@@ -43,6 +43,8 @@ class AgentResultAdapter:
             raise ValueError("agent response capability does not match the request")
         if response.agent_id != self.agent.agent_id:
             raise ValueError("agent response identity does not match its adapter")
+        if response.writeup_id != request.writeup_id:
+            raise ValueError("agent response writeup ID does not match the request")
 
         return normalize_agent_response(
             response,

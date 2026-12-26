@@ -12,6 +12,7 @@ from tools.finding_extractor import Endpoint, Finding
 from agents.protocol import (
     AgentFindingProposal,
     AgentResponse,
+    AGENT_DECLARED_VERIFICATION_STATUSES,
     MAX_AGENT_INPUT_BYTES,
     MAX_AGENT_OUTPUT_ITEMS,
     MAX_AGENT_TEXT_CHARS,
@@ -308,6 +309,13 @@ def normalize_agent_payload(
         "declared verification status",
         128,
     )
+    if (
+        declared_verification is not None
+        and declared_verification
+        not in AGENT_DECLARED_VERIFICATION_STATUSES
+    ):
+        quarantined.append("request.declared_verification_status")
+        declared_verification = "unknown"
 
     if type(evidence_items) not in (tuple, list):
         raise ValueError("agent evidence items must be a tuple or list")

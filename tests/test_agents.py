@@ -354,3 +354,45 @@ def test_normalize_agent_output_supports_mapping_and_rejects_unknown():
         assert "unsupported" in str(error)
     else:
         raise AssertionError("unsupported agent output was accepted")
+
+
+def test_normalizer_quarantines_unknown_declared_verification():
+    payload = agent_payload()
+    payload["request"]["declared_verification_status"] = "agent_claimed_verified"
+
+    result = normalize_agent_payload(payload)
+
+    assert result.findings[0].verification_status == "unknown"
+    assert result.findings[0].independently_reproduced is False
+    assert "request.declared_verification_status" in result.quarantined_fields
+
+
+def test_adapter_rejects_writeup_identity_mismatch():
+    class MismatchedAgent(MockSecurityAgent):
+        def analyze(self, request):
+            response = super().analyze(request)
+            return AgentResponse(
+                agent_id=response.agent_id,
+                request_id=response.request_id,
+                capability=response.capability,
+                proposals=response.proposals,
+                warnings=response.warnings,
+                writeup_id="different-writeup",
+                declared_verification_status=(
+                    response.declared_verification_status
+                ),
+            )
+
+    request = AgentRequest(
+        request_id="adapter-request-002",
+        capability=AgentCapability.ANALYZE_WRITEUP,
+        writeup_id="adapter-writeup-002",
+        input_text="Synthetic",
+    )
+
+    try:
+        AgentResultAdapter(MismatchedAgent()).analyze(request)
+    except ValueError as error:
+        assert "writeup ID" in str(error)
+    else:
+        raise AssertionError("writeup identity mismatch was accepted")

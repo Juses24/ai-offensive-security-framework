@@ -11,6 +11,9 @@ MAX_AGENT_INPUT_BYTES = 1024 * 1024
 MAX_AGENT_OUTPUT_ITEMS = 50
 MAX_AGENT_TEXT_CHARS = 16 * 1024
 MAX_AGENT_REFERENCE_CHARS = 1024
+AGENT_DECLARED_VERIFICATION_STATUSES = frozenset(
+    {"author_reported", "analyzed", "independently_reproduced", "unknown"}
+)
 
 
 class AgentCapability(str, Enum):
@@ -54,6 +57,12 @@ class AgentRequest:
             or len(self.declared_verification_status) > 128
         ):
             raise ValueError("declared verification status is invalid")
+        if (
+            self.declared_verification_status is not None
+            and self.declared_verification_status
+            not in AGENT_DECLARED_VERIFICATION_STATUSES
+        ):
+            raise ValueError("declared verification status is unsupported")
 
 
 @dataclass(frozen=True)
@@ -139,6 +148,12 @@ class AgentResponse:
             or len(self.declared_verification_status) > 128
         ):
             raise ValueError("declared verification status is invalid")
+        if (
+            self.declared_verification_status is not None
+            and self.declared_verification_status
+            not in AGENT_DECLARED_VERIFICATION_STATUSES
+        ):
+            raise ValueError("declared verification status is unsupported")
 
 
 class Agent(Protocol):
