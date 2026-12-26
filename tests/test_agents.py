@@ -254,3 +254,69 @@ def test_normalized_finding_integrates_without_verification_escalation():
     assert "Synthetic evidence only" not in exported
     assert "secret" not in exported
     assert "verification_by_ai_osf" in exported
+
+
+def test_normalizer_rejects_cyclic_and_non_string_key_payloads():
+    cyclic = agent_payload()
+    cyclic["cycle"] = cyclic
+    try:
+        normalize_agent_payload(cyclic)
+    except ValueError as error:
+        assert "nesting" in str(error)
+    else:
+        raise AssertionError("cyclic mapping payload was accepted")
+
+    non_string_key = agent_payload()
+    non_string_key["findings"][0][17] = "unsupported"
+    try:
+        normalize_agent_payload(non_string_key)
+    except ValueError as error:
+        assert "keys" in str(error)
+    else:
+        raise AssertionError("non-string payload key was accepted")
+
+
+def test_normalizer_quarantines_invalid_severity_and_confidence():
+    payload = agent_payload()
+    payload["findings"][0]["severity"] = "nuclear"
+    payload["findings"][0]["confidence"] = "certain"
+
+    result = normalize_agent_payload(payload)
+
+    assert result.findings[0].severity == "unknown"
+    assert result.findings[0].confidence == "unknown"
+    assert "findings[0].severity" in result.quarantined_fields
+    assert "findings[0].confidence" in result.quarantined_fields
+
+
+def test_normalizer_rejects_invalid_endpoint_and_unicode():
+    invalid_endpoint = agent_payload()
+    invalid_endpoint["findings"][0]["endpoints"] = [
+        {"method": "TRACE", "path": "/api/test"}
+    ]
+    try:
+        normalize_agent_payload(invalid_endpoint)
+    except ValueError as error:
+        assert "method" in str(error)
+    else:
+        raise AssertionError("unsupported endpoint method was accepted")
+
+    invalid_path = agent_payload()
+    invalid_path["findings"][0]["endpoints"] = [
+        {"method": "GET", "path": "relative"}
+    ]
+    try:
+        normalize_agent_payload(invalid_path)
+    except ValueError as error:
+        assert "path" in str(error)
+    else:
+        raise AssertionError("invalid endpoint path was accepted")
+
+    surrogate = agent_payload()
+    surrogate["findings"][0]["title"] = "\ud800"
+    try:
+        normalize_agent_payload(surrogate)
+    except ValueError as error:
+        assert "Unicode" in str(error)
+    else:
+        raise AssertionError("invalid Unicode text was accepted")

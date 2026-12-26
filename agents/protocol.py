@@ -43,7 +43,11 @@ class AgentRequest:
             raise ValueError("agent writeup ID is too long")
         if not isinstance(self.input_text, str):
             raise ValueError("agent input text must be a string")
-        if len(self.input_text.encode("utf-8")) > MAX_AGENT_INPUT_BYTES:
+        try:
+            input_size = len(self.input_text.encode("utf-8"))
+        except UnicodeEncodeError as error:
+            raise ValueError("agent input text contains invalid Unicode") from error
+        if input_size > MAX_AGENT_INPUT_BYTES:
             raise ValueError("agent input text exceeds the input limit")
         if self.declared_verification_status is not None and (
             not isinstance(self.declared_verification_status, str)

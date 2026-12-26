@@ -26,6 +26,15 @@ MAX_NORMALIZATION_ENDPOINTS = 128
 MAX_NORMALIZATION_EVIDENCE_REFERENCES = 128
 MAX_NORMALIZATION_METADATA_VALUES = 128
 MAX_NORMALIZATION_METADATA_CHARS = 16 * 1024
+ALLOWED_AGENT_SEVERITIES = frozenset(
+    {"critical", "high", "medium", "low", "unknown"}
+)
+ALLOWED_AGENT_CONFIDENCE = frozenset(
+    {"low", "medium", "high", "unknown"}
+)
+ALLOWED_AGENT_HTTP_METHODS = frozenset(
+    {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"}
+)
 
 
 @dataclass(frozen=True)
@@ -45,7 +54,12 @@ def _text(value: object, name: str, maximum: int = MAX_AGENT_TEXT_CHARS) -> str:
         raise ValueError(f"agent {name} cannot be empty")
     if len(value) > maximum:
         raise ValueError(f"agent {name} exceeds the supported size")
-    return unicodedata.normalize("NFC", value)
+    normalized = unicodedata.normalize("NFC", value)
+    try:
+        normalized.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"agent {name} contains invalid Unicode") from error
+    return normalized
 
 
 def _optional_text(
@@ -63,6 +77,10 @@ def _exact_mapping(value: object, name: str) -> Mapping[str, object]:
         raise ValueError(f"agent {name} must be a mapping")
     if len(value) > 128:
         raise ValueError(f"agent {name} exceeds the supported size")
+    if any(type(key) is not str for key in value):
+        raise ValueError(f"agent {name} keys must be strings")
+    if any(len(key) > 128 for key in value):
+        raise ValueError(f"agent {name} key exceeds the supported size")
     return value
 
 
@@ -85,21 +103,33 @@ def _string_tuple(
             raise ValueError(f"agent {name} contains an empty value")
         if len(item) > maximum_chars:
             raise ValueError(f"agent {name} contains an over-limit value")
-        result.append(unicodedata.normalize("NFC", item))
+        normalized = unicodedata.normalize("NFC", item)
+        try:
+            normalized.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise ValueError(f"agent {name} contains invalid Unicode") from error
+        result.append(normalized)
     return tuple(result)
 
 
 def _json_depth(value: object, maximum: int = 32) -> int:
     deepest = 0
     stack = [(value, 0)]
+    seen_containers: set[int] = set()
     while stack:
         current, depth = stack.pop()
         deepest = max(deepest, depth)
         if deepest > maximum:
             return deepest
         if type(current) is dict:
+            if id(current) in seen_containers:
+                return maximum + 1
+            seen_containers.add(id(current))
             stack.extend((child, depth + 1) for child in current.values())
         elif type(current) is list:
+            if id(current) in seen_containers:
+                return maximum + 1
+            seen_containers.add(id(current))
             stack.extend((child, depth + 1) for child in current)
     return deepest
 
@@ -203,6 +233,10 @@ def _normalize_metadata(
             raise ValueError("agent finding metadata keys must be strings")
         if len(key) > 128:
             raise ValueError("agent finding metadata key is over-limit")
+        try:
+            key.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise ValueError("agent finding metadata key contains invalid Unicode") from error
         fields.append(f"finding.metadata.{key}")
         try:
             serialized = json.dumps(
@@ -211,7 +245,8 @@ def _normalize_metadata(
                 sort_keys=True,
                 separators=(",", ":"),
             )
-        except (TypeError, ValueError):
+            serialized.encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError):
             quarantined.append(f"finding.metadata.{key}")
             continue
         if len(serialized.encode("utf-8")) > MAX_NORMALIZATION_METADATA_CHARS:
@@ -322,16 +357,24 @@ def normalize_agent_payload(
         )
         if impact is None:
             impact = description or ""
-        severity = _optional_text(
+        severity_value = _optional_text(
             finding_map.get("severity"),
             "finding severity",
             128,
-        ) or "unknown"
-        confidence = _optional_text(
+        )
+        severity = severity_value.casefold() if severity_value is not None else "unknown"
+        if severity not in ALLOWED_AGENT_SEVERITIES:
+            quarantined.append(f"{finding_name}.severity")
+            severity = "unknown"
+        confidence_value = _optional_text(
             finding_map.get("confidence"),
             "finding confidence",
             128,
-        ) or "unknown"
+        )
+        confidence = confidence_value.casefold() if confidence_value is not None else "unknown"
+        if confidence not in ALLOWED_AGENT_CONFIDENCE:
+            quarantined.append(f"{finding_name}.confidence")
+            confidence = "unknown"
 
         vulnerabilities = finding_map.get("vulnerability_labels")
         if vulnerabilities is None:
@@ -357,8 +400,13 @@ def normalize_agent_payload(
                 for field in sorted(set(endpoint_map) - {"method", "path"})
             )
             method = _text(endpoint_map.get("method"), "endpoint method", 32)
+            method = method.upper()
+            if method not in ALLOWED_AGENT_HTTP_METHODS:
+                raise ValueError("agent finding endpoint method is unsupported")
             path = _text(endpoint_map.get("path"), "endpoint path", 2048)
-            endpoints.append(Endpoint(method=method.upper(), path=path))
+            if not path.startswith("/"):
+                raise ValueError("agent finding endpoint path is invalid")
+            endpoints.append(Endpoint(method=method, path=path))
 
         references_value = finding_map.get("evidence_references", [])
         references = _string_tuple(
