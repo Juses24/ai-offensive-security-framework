@@ -11,6 +11,7 @@ from agents.normalization import (
     NORMALIZATION_VERSION,
     normalize_agent_payload,
 )
+from agents.adapters import AgentResultAdapter, normalize_agent_output
 from core.evidence import EvidenceItem, SourceReference
 from core.classification_engine import classify_finding
 from core.correlation import correlate_findings
@@ -320,3 +321,36 @@ def test_normalizer_rejects_invalid_endpoint_and_unicode():
         assert "Unicode" in str(error)
     else:
         raise AssertionError("invalid Unicode text was accepted")
+
+
+def test_structured_agent_adapter_normalizes_mock_output():
+    request = AgentRequest(
+        request_id="adapter-request-001",
+        capability=AgentCapability.ANALYZE_WRITEUP,
+        writeup_id="adapter-writeup-001",
+        input_text="Synthetic adapter input",
+        declared_verification_status="author_reported",
+    )
+
+    adapter = AgentResultAdapter(MockSecurityAgent())
+    result = adapter.analyze(request)
+
+    assert result.source_agent_id == "mock-security-agent"
+    assert result.findings[0].writeup_id == "adapter-writeup-001"
+    assert result.findings[0].verification_status == "author_reported"
+    assert result.findings[0].independently_reproduced is False
+
+
+def test_normalize_agent_output_supports_mapping_and_rejects_unknown():
+    payload = agent_payload()
+    result = normalize_agent_output(payload)
+
+    assert result.source_agent_id == "synthetic-agent"
+    assert len(result.findings) == 1
+
+    try:
+        normalize_agent_output(object())
+    except ValueError as error:
+        assert "unsupported" in str(error)
+    else:
+        raise AssertionError("unsupported agent output was accepted")

@@ -284,6 +284,8 @@ The `normalize_agent_payload` API accepts JSON text/bytes or a mapping with `for
 
 Normalization returns existing `Finding` objects and attaches only supplied, integrity-checked `EvidenceItem` objects whose IDs or source locators match an evidence reference. External payload metadata and evidence text cannot create evidence or establish verification; `independently_reproduced` remains false. The result never adds an external URL or raw evidence content to ordinary exports.
 
+Use `AgentResultAdapter` to bind a provider-independent `Agent` implementation to the normalizer. The adapter verifies the response agent identity, request ID, and capability, then reuses `normalize_agent_response`. `normalize_agent_output` can alternatively accept an `AgentResponse`, JSON text/bytes, or a supported mapping directly. Adapters should keep provider SDK calls and network behavior outside the `agents` core contract and must treat every result as untrusted input.
+
 The current `MockSecurityAgent` is deterministic and performs no external operations. It is for contract tests and local integration development only. Provider implementations must preserve source identity and provenance, reject malformed or over-limit input, emit no raw secret-bearing URLs, and remain separate from core parsing, classification, correlation, search, export, and schema validation.
 
 ## Knowledge base
