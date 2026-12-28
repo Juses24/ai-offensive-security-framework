@@ -34,7 +34,7 @@ META_ALIASES: dict[str, tuple[str, ...]] = {
     "id": ("id", "document id", "report id", "record id", "doc id"),
     "title": ("title", "document title", "report title", "doc title"),
     "author": ("author", "author name", "prepared by", "written by"),
-    "date": ("date", "document date", "report date", "created at"),
+    "date": ("date", "document date", "report date", "creation date", "created at"),
     "source": ("source", "source attribution", "reference", "origin"),
     "version": ("version", "document version", "report version", "doc version", "revision"),
     "component": ("component",),
@@ -46,22 +46,21 @@ ALIAS_TO_KEY: dict[str, str] = {
     for key, aliases in META_ALIASES.items()
     for alias in aliases
 }
-_ALIASED_KEYS = frozenset(ALIAS_TO_KEY)
 
 _ATX_HEADING_PATTERN = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 _NUMBERED_HEADING_PATTERN = re.compile(r"^(\d+)[.)]\s+(.+)$")
-_PLAIN_KEY_VALUE_PATTERN = re.compile(r"^([`*]*)\s*([A-Za-z][A-Za-z _-]*?)\s*[`]?\s*:\s*(.*)$")
-_BOLD_METADATA_PATTERN = re.compile(r"^\*\*(.+?)\*\*\s*:?\s*(.*)$")
+_PLAIN_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z\s_-]*")
+_BOLD_METADATA_PATTERN = re.compile(r"^\*\*(.+?)\*\*\s*[:：]?\s*(.*)$")
 _FENCE_PATTERN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _LIST_ITEM_PATTERN = re.compile(r"^\s*[-*+]\s+")
 _NUMBERED_LIST_ITEM_PATTERN = re.compile(r"^\s*\d+[.)]\s+")
 # "Something — DOC-002: Rest" or "Something : DOC-002 : Rest"
 _EMBEDDED_ID_PATTERN = re.compile(
-    r"^(?P<prefix>.+?)\s+[-—:]\s+(?P<id>[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9])\s*[:：]?\s*(?P<rest>.+)$"
+    r"^(?P<prefix>.+?)\s+[-–—:：]\s+(?P<id>[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9])(?:\s*[:：]\s*|\s+)(?P<rest>.+)$"
 )
 # "DOC-002 - Rest" or "DOC-002 : Rest"
 _STANDALONE_ID_PATTERN = re.compile(
-    r"^(?P<id>[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9])\s*[-—:]\s*(?P<rest>.+)$"
+    r"^(?P<id>[A-Za-z][A-Za-z0-9._-]*[A-Za-z0-9])\s*[-–—:：]\s*(?P<rest>.+)$"
 )
 
 
@@ -89,6 +88,7 @@ class NormalizedMarkdown:
     document_id: str | None
     duplicate_fields: list[str]
     conflicting_fields: list[str]
+    derived_fields: tuple[str, ...] = ()
 
 
 def normalize_markdown(text: str) -> NormalizedMarkdown:
@@ -105,23 +105,29 @@ def normalize_markdown(text: str) -> NormalizedMarkdown:
         section.title for section in sections if section.title is not None
     ]
     original_title = heading_titles[0] if heading_titles else None
-    document_id = metadata.get("id") or _extract_document_id(original_title)
-    title = _resolve_title(metadata, original_title)
+    split_title = _split_document_id(original_title) if original_title else None
+    heading_id, heading_title = split_title or (None, original_title)
+    document_id = metadata.get("id", heading_id)
+    title = metadata.get("title", heading_title)
 
     if (
         "title" in metadata
         and original_title is not None
-        and metadata["title"] != original_title
+        and metadata["title"] not in (original_title, heading_title)
     ):
         warnings.append("Conflicting document titles")
+        conflicting_fields.add("title")
 
+    derived_fields = []
+    if title is not None and "title" not in metadata:
+        derived_fields.append("title")
     if document_id is not None and "id" not in metadata:
+        derived_fields.append("id")
         metadata["id"] = document_id
 
-    heading_id = _extract_document_id(original_title)
     if (
         heading_id is not None
-        and metadata.get("id") is not None
+        and metadata.get("id")
         and heading_id != metadata["id"]
     ):
         warnings.append("Conflicting document identifiers: id")
@@ -149,7 +155,7 @@ def normalize_markdown(text: str) -> NormalizedMarkdown:
         and not (key == "id" and document_id is not None)
     ]
     empty_metadata = [
-        key for key in META_KEYS if key in metadata and not metadata[key]
+        key for key, value in metadata.items() if not value
     ]
 
     return NormalizedMarkdown(
@@ -164,6 +170,7 @@ def normalize_markdown(text: str) -> NormalizedMarkdown:
         document_id=document_id,
         duplicate_fields=sorted(duplicate_fields),
         conflicting_fields=sorted(conflicting_fields),
+        derived_fields=tuple(sorted(derived_fields)),
     )
 
 
@@ -181,36 +188,6 @@ def import_conventional_markdown(path: Path) -> NormalizedMarkdown:
     """Load a local conventional Markdown document and normalize it."""
     snapshot = load_document(path)
     return import_conventional_document(snapshot)
-
-
-def _resolve_title(metadata: dict[str, str], original_title: str | None) -> str | None:
-    """Return the normalized display title."""
-    if "title" in metadata:
-        return metadata["title"]
-    if original_title is None:
-        return None
-    identifier = _extract_document_id(original_title)
-    if identifier is not None:
-        return _strip_document_identifier(original_title)
-    return original_title
-
-
-def _extract_document_id(title: str | None) -> str | None:
-    """Extract a document identifier embedded in a heading title."""
-    if not title:
-        return None
-    split = _split_document_id(title)
-    if split is None:
-        return None
-    return split[0]
-
-
-def _strip_document_identifier(title: str) -> str:
-    """Remove a leading ``ID -``/``ID:`` or ``prefix — ID:`` prefix."""
-    split = _split_document_id(title)
-    if split is None:
-        return title.strip()
-    return split[1]
 
 
 def _split_document_id(title: str) -> tuple[str, str] | None:
@@ -320,15 +297,15 @@ def _parse_heading(
 def _collect_code_block(lines: list[str], start: int) -> tuple[list[str], int]:
     """Collect a fenced code block starting at ``start``; return block and next index."""
     stripped = lines[start].strip()
-    fence_char = "`" if stripped.startswith("```") else "~"
+    fence = _FENCE_PATTERN.match(stripped).group(1)
     block = [lines[start]]
     index = start + 1
-    while index < len(lines) and not lines[index].strip().startswith(fence_char * 3):
+    while index < len(lines):
         block.append(lines[index])
+        candidate = lines[index].strip()
         index += 1
-    if index < len(lines):
-        block.append(lines[index])
-        index += 1
+        if candidate.startswith(fence) and not candidate.strip(fence[0]):
+            break
     return block, index
 
 
@@ -344,6 +321,7 @@ def _extract_metadata(
     ancestors: list[tuple] = []
     first_heading = None
     permits_metadata = True  # Preamble
+    unsupported = 0
     for item in items:
         if item[0] == "heading":
             _, title, level = item
@@ -359,14 +337,18 @@ def _extract_metadata(
         if item[0] != "text" or not permits_metadata:
             continue
         for line in item[1]:
-            _record_metadata_line(
-                line,
-                metadata,
-                warnings,
-                duplicate_fields,
-                conflicting_fields,
-            )
+            declaration = _metadata_pair(line)
+            if declaration is None:
+                continue
+            name, value = declaration
+            key = ALIAS_TO_KEY.get(_alias_lookup_key(name))
+            if key is None:
+                unsupported += 1
+            else:
+                _record_metadata(key, value, metadata, warnings, duplicate_fields, conflicting_fields)
 
+    if unsupported:
+        warnings.append(f"Unsupported declarations preserved in body: {unsupported}")
     return metadata, warnings, duplicate_fields, conflicting_fields
 
 
@@ -393,61 +375,34 @@ def _strip_list_marker(stripped: str) -> str:
     return re.sub(r"^([-*+]|\d+[.)])\s+", "", stripped, count=1)
 
 
-def _record_metadata_line(
-    line: str,
-    metadata: dict[str, str],
-    warnings: list[str],
-    duplicate_fields: set[str],
-    conflicting_fields: set[str],
-) -> None:
-    stripped = line.strip()
-    if not stripped:
-        return
-    stripped = _strip_list_marker(stripped)
-
+def _metadata_pair(line: str) -> tuple[str, str] | None:
+    """Read a candidate declaration without assigning meaning to its value."""
+    stripped = _strip_list_marker(line.strip())
     if stripped.startswith("|"):
         cells = _split_table_row(stripped)
-        if cells is not None and len(cells) >= 2:
-            key = _alias_lookup_key(cells[0])
-            if key in _ALIASED_KEYS:
-                _record_metadata(
-                    ALIAS_TO_KEY[key],
-                    cells[1],
-                    metadata,
-                    warnings,
-                    duplicate_fields,
-                    conflicting_fields,
-                )
-        return
-
-    bold_match = _BOLD_METADATA_PATTERN.match(stripped)
-    if bold_match is not None:
-        key = _alias_lookup_key(
-            bold_match.group(1).replace("`", "").strip().strip(":").strip()
-        )
-        if key in _ALIASED_KEYS:
-            _record_metadata(
-                ALIAS_TO_KEY[key],
-                bold_match.group(2),
-                metadata,
-                warnings,
-                duplicate_fields,
-                conflicting_fields,
-            )
-        return
-
-    plain_match = _PLAIN_KEY_VALUE_PATTERN.match(stripped)
-    if plain_match is not None:
-        key = _alias_lookup_key(plain_match.group(2).strip())
-        if key in _ALIASED_KEYS:
-            _record_metadata(
-                ALIAS_TO_KEY[key],
-                plain_match.group(3),
-                metadata,
-                warnings,
-                duplicate_fields,
-                conflicting_fields,
-            )
+        if not cells or len(cells) < 2 or not cells[0].strip("-: "):
+            return None
+        name, value = cells[:2]
+        if name.lower() == "field" and value.lower() == "value":
+            return None
+    else:
+        if re.match(r"^[A-Za-z][A-Za-z0-9.+-]*://", stripped):
+            return None
+        bold = _BOLD_METADATA_PATTERN.match(stripped)
+        if bold:
+            name, value = bold.groups()
+            label = stripped[:bold.start(2)]
+            if ":" not in label and "：" not in label:
+                if _alias_lookup_key(name.strip("` ")) not in ALIAS_TO_KEY:
+                    return None
+        else:
+            parts = re.split("[:：]", stripped, maxsplit=1)
+            if len(parts) != 2:
+                return None
+            name, value = parts
+            if not _PLAIN_KEY_PATTERN.fullmatch(name.strip("`* \t")):
+                return None
+    return name.strip("`* :：").strip(), value
 
 
 def _split_table_row(stripped: str) -> list[str] | None:
@@ -543,7 +498,7 @@ def redact_source_value(value: str) -> str:
 def presentation_metadata(normalized: NormalizedMarkdown) -> dict[str, str]:
     """Return metadata values safe for routine terminal/JSON output."""
     return {
-        key: (redact_source_value(value) if key == "source" else value)
+        key: (redact_source_value(value) if key == "source" and value else value)
         for key, value in normalized.metadata.items()
     }
 
@@ -559,8 +514,8 @@ def export_import_json(normalized: NormalizedMarkdown) -> dict:
             "id": normalized.document_id,
         },
         "metadata": {
-            key: (redact_source_value(value) if key == "source" else value)
-            for key, value in normalized.metadata.items()
+            key: value
+            for key, value in presentation_metadata(normalized).items()
             if value
         },
         "sections": [

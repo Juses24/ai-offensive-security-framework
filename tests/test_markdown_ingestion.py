@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tools.ai_osf import import_markdown_cli
+from tools.markdown_compatibility import adapt_markdown
 from tools.markdown_ingestion import (
     INVALID_NATIVE_FORMAT,
     MARKDOWN_FORMAT,
@@ -19,6 +20,8 @@ from tools.markdown_ingestion import (
 )
 from tools.markdown_normalization import import_conventional_markdown
 from tools.writeup_input import MAX_WRITEUP_SIZE_BYTES, WriteupInputTooLargeError
+from tools.writeup_parser import WriteupDocument
+from tools.writeup_validator import validate_writeup
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -534,3 +537,95 @@ def test_json_file_matches_stdout_and_preserves_inputs(tmp_path):
         assert refused.stderr and str(destination) not in refused.stderr
     assert source.read_bytes() == original
     assert output.read_bytes() == encoded
+
+
+def test_document_view_preserves_source_and_normalized_structure(tmp_path):
+    text = (
+        "# DOC-42: Café\r\nPrepared By: Alice\r\nDate: 2026-01-02\r\n"
+        "Document Version: 1.0\r\nOrigin: internal attribution\r\n"
+        "Other field: original value\r\nProduct: Notebook\r\n"
+        "## Notes\r\n### Example\r\n```text\r\nAuthor: Sample\r\n```"
+    )
+    raw = text.encode()
+    path = write(tmp_path, "notes.md", raw)
+    snapshot = load_document(path)
+    view = adapt_markdown(snapshot)
+    assert view == adapt_markdown(load_document(path))
+    assert isinstance(view.document, WriteupDocument)
+    assert view.document.path == path
+    assert view.document.metadata == {
+        "id": "DOC-42", "title": "Café", "author": "Alice", "date": "2026-01-02",
+        "version": "1.0", "source": "internal attribution", "product": "Notebook",
+    }
+    assert view.document.body == text
+    assert view.document.source_sha256 is None
+    assert view.source.source_bytes == path.read_bytes() == raw
+    assert view.source.source_sha256 == hashlib.sha256(raw).hexdigest()
+    assert view.normalized.original_title == "DOC-42: Café"
+    assert view.normalized.derived_fields == ("id", "title")
+    assert [(s.title, s.level) for s in view.normalized.sections] == [
+        ("DOC-42: Café", 1), ("Notes", 2), ("Example", 3),
+    ]
+    assert view.normalized.sections[-1].content == ["```text", "Author: Sample", "```"]
+    feedback = view.compatibility_summary()
+    assert "Different native field type: source" in feedback
+    assert "internal attribution" not in feedback
+    assert validate_writeup(path) == ["YAML Front Matter not found"]
+
+
+def test_document_view_reports_declared_and_unresolved_fields(tmp_path):
+    path = write(tmp_path, "review.md", (
+        "# DOC-42: Heading\nReport ID: DOC-42\nTitle: Declared\nVersion:\n"
+        "Author: FIRST_PRIVATE\nPrepared by: SECOND_PRIVATE\n"
+    ))
+    view = adapt_markdown(load_document(path))
+    assert view.normalized.derived_fields == ()
+    assert view.document.metadata == {
+        "id": "DOC-42", "title": "Declared", "author": "FIRST_PRIVATE", "version": "",
+    }
+    feedback = view.compatibility_summary()
+    assert "Supply missing administrative fields: date, source" in feedback
+    assert "Fill empty administrative fields: version" in feedback
+    assert "Review repeated declarations: author" in feedback
+    assert "Resolve conflicting declarations: author, title" in feedback
+    assert "PRIVATE" not in feedback
+    result = run_cli("import-markdown", str(path), "--verbose")
+    assert result.returncode == 0 and result.stderr == ""
+    assert feedback in result.stdout
+    assert "SECOND_PRIVATE" not in result.stdout
+    payload = json.loads(run_cli("import-markdown", str(path), "--json").stdout)
+    assert payload["supported"] and "validation" not in payload
+
+
+@pytest.mark.parametrize("text", ["---\nid: [invalid\n---\n", "---\nunfinished"])
+def test_document_adapter_cannot_bypass_native_validation(tmp_path, text):
+    path = write(tmp_path, "native.md", text)
+    with pytest.raises(MarkdownIngestionError, match="use native validation"):
+        adapt_markdown(load_document(path))
+    result = run_cli("import-markdown", str(path), "--json")
+    assert result.returncode == 1 and result.stdout == ""
+    assert "failed validation" in result.stderr
+
+
+def test_unsupported_declarations_report_count_without_disclosure(tmp_path):
+    text = (
+        "# Notes\n| Field | Value |\n|---|---|\n| Custom label | PRIVATE |\n"
+        "Archive note: PRIVATE\n## Appendix\nOther label: PRIVATE\n"
+    )
+    path = write(tmp_path, "notes.md", text)
+    view = adapt_markdown(load_document(path))
+    assert view.document.body == text and view.document.metadata == {"title": "Notes"}
+    for args in [(), ("--verbose",), ("--json",)]:
+        result = run_cli("import-markdown", str(path), *args)
+        assert result.returncode == 0
+        assert "Unsupported declarations preserved in body: 2" in result.stdout
+        assert "PRIVATE" not in result.stdout and "Custom label" not in result.stdout
+
+
+@pytest.mark.parametrize("command", ["process", "validate"])
+def test_native_commands_explain_inspection_alternative(tmp_path, command):
+    path = write(tmp_path, "notes.md", "# Notes\n")
+    result = run_cli(command, str(path))
+    assert result.returncode == 1 and result.stdout == ""
+    assert "Schema 1.0" in result.stderr and "ai-osf import-markdown" in result.stderr
+    assert str(path) not in result.stderr

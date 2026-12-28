@@ -3,13 +3,11 @@ from pathlib import Path
 import pytest
 
 from tools.markdown_ingestion import (
-    DocumentSnapshot,
     MarkdownIngestionError,
     UnsupportedDocumentLayoutError,
     load_document,
 )
 from tools.markdown_normalization import (
-    NormalizedMarkdown,
     export_import_json,
     import_conventional_document,
     import_conventional_markdown,
@@ -566,4 +564,45 @@ def test_document_metadata_context_resumes_after_nested_summary():
         "## Metadata\n| Field | Value |\n|---|---|\n| Author | Actual Author |\n| Version | 1.0 |\n"
     )
     assert result.metadata == {"date": "Today", "author": "Actual Author", "version": "1.0"}
+    assert result.warnings == []
+
+
+def test_formatted_administrative_fields_and_unicode_title():
+    result = normalize_markdown(
+        "# DOC-42 – Notes\n- **Creation date：** Today\n"
+        "| `Prepared by` | Example |\n`Document\tversion`： 1.0\nComponent:\n"
+    )
+    assert result.document_id == "DOC-42" and result.title == "Notes"
+    assert result.metadata == {
+        "id": "DOC-42", "date": "Today", "author": "Example",
+        "version": "1.0", "component": "",
+    }
+    assert result.empty_metadata == ["component"]
+
+
+def test_long_fence_does_not_expose_example_metadata():
+    result = normalize_markdown("# Notes\n````md\n```\nAuthor: Example\n````\nAuthor: Actual")
+    assert result.metadata == {"author": "Actual"}
+    assert result.warnings == []
+
+
+def test_empty_declared_id_is_not_replaced_by_heading_id():
+    result = normalize_markdown("# DOC-42: Notes\nReport ID:\n")
+    assert result.document_id == result.metadata["id"] == ""
+    assert result.empty_metadata == ["id"]
+
+
+def test_explicit_title_conflicts_compare_the_display_title():
+    same = normalize_markdown("# DOC-42: Notes\nTitle: Notes")
+    assert same.warnings == []
+    different = normalize_markdown("# DOC-42: Notes\nTitle: Summary")
+    assert different.conflicting_fields == ["title"]
+
+
+def test_bold_prose_and_urls_are_not_declarations():
+    result = normalize_markdown(
+        "# Notes\n**Ordinary emphasis** in a paragraph.\nhttps://example.invalid\n"
+        "Source: //example.invalid/reference\n"
+    )
+    assert result.metadata == {"source": "//example.invalid/reference"}
     assert result.warnings == []

@@ -194,7 +194,7 @@ Recognized administrative metadata keys: `id`, `title`, `author`, `date`, `sourc
 - `id`: id, document id, report id, record id, doc id
 - `title`: title, document title, report title, doc title
 - `author`: author, author name, prepared by, written by
-- `date`: date, document date, report date, created at
+- `date`: date, document date, report date, creation date, created at
 - `source`: source, source attribution, reference, origin
 - `version`: version, document version, report version, doc version, revision
 - `component`: component
@@ -204,9 +204,11 @@ A document identifier embedded in a heading is recognized separately, for exampl
 
 Duplicate metadata keys and conflicting values are reported as warnings. Conflicting value details are not printed to avoid exposing raw values; the first declared value is kept.
 
+Keys may use an ASCII or full-width colon (`:` or `：`); table labels may use bold or inline code. Heading identifiers accept an en dash or em dash as well as a hyphen. An explicitly empty ID stays empty even when the heading contains an ID. Empty optional declarations such as `Component:` are also reported. Unrecognized key-value declarations and table rows in eligible contexts stay in the body; the warning reports their count, not their labels or values.
+
 Metadata lines and tables are recognized before the first heading, directly under that first heading, and in document-level `Metadata` or `Summary` sections (including `Document Metadata` and `Report Summary`). A document-level section has no parent or has the first heading as its immediate parent. The nearest preceding shallower heading determines the parent, even when heading levels are skipped. A `Summary` under `Example` and a later repetition of the document title do not gain special treatment. Their text is preserved, and recognition resumes at the next eligible section.
 
-Compact output omits source metadata values. Verbose and JSON output redact nonempty source metadata as `[REDACTED]`; the normalized data retains the original value.
+Compact output omits source metadata values. Verbose and JSON output redact nonempty source metadata as `[REDACTED]`; the normalized data retains the original value. This field-specific redaction does not screen other metadata or headings for secrets.
 
 Example synthetic document (save as `status.md`):
 
@@ -290,6 +292,11 @@ Warnings: 0
 Document size: 205 bytes
 Source SHA-256: 2c0b65a4538596cf4470fa9c562efbf7d2d559c511fe0a067be4f518a47e8182
 Import mode: Read-only
+Document model: WriteupDocument (structurally compatible)
+Native Schema 1.0 validation: not applicable to conventional Markdown
+Supply missing administrative fields: date, source
+Heading-derived fields: title
+Absent native top-level fields: classification, confidence, intelligence, research, schema_version, severity, source, target, verification
 ```
 
 JSON output (`--json`) prints one deterministic JSON object (no other messages) and supports `--output result.json` to write it to a new file (the file must not already exist, and must not be the source document):
@@ -335,6 +342,23 @@ A document with no supported metadata fields reports the warning
 
 Native Schema 1.0 documents also support `--json`. Their response uses the same envelope with `document_format: "schema_1_0"` and `validation: {"valid": true}`; the document is validated, not normalized or processed. Invalid native documents, unsupported layouts, and unreadable inputs produce no JSON on stdout and return a non-zero exit code.
 
+### Inspect a conventional document in Python
+
+```python
+from pathlib import Path
+from tools.markdown_compatibility import adapt_markdown
+from tools.markdown_ingestion import load_document
+
+view = adapt_markdown(load_document(Path("status.md")))
+document = view.document  # tools.writeup_parser.WriteupDocument
+print(view.compatibility_summary())  # field names, not source values
+```
+
+`document.metadata` contains the selected administrative values, including a title and identifier when available. `view.normalized` retains the first heading title, ordered sections and levels, and identifies heading-derived fields separately from declarations. Repeated declarations retain their first value in the projection. All declarations, unknown fields, and opaque code blocks remain in `document.body`, the complete decoded source including original line endings.
+
+`view.source` holds the input bytes and their SHA-256. The projected document has no digest of its own. Attribution is a source declaration; neither import nor the digest verifies it.
+
+`--verbose` reports missing or empty administrative fields, repeated or conflicting declarations, and gaps relative to the native validator's required top-level fields and types. For example, a conventional `Source:` string is preserved, not expanded into a native source mapping. Structural compatibility means the data fits `WriteupDocument`; it does not establish Schema 1.0 validity. Only native input follows native validation. Compact and JSON output retain their existing formats.
 
 Limitations:
 
@@ -347,6 +371,8 @@ Limitations:
 - Normalized section content is stored as lines; the source file is never modified.
 
 Compatibility with Schema 1.0: import validates native front matter using the existing validator. Use `process` separately for classification. Existing commands and Python APIs are unchanged.
+
+When `validate` or `process` cannot find native front matter, it returns a failure and suggests `ai-osf import-markdown <document>` for inspecting conventional Markdown.
 
 ## Use the Python API
 

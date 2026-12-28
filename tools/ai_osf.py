@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from core.classification_engine import CASE_EVIDENCE_FACTS
 from core.pipeline import WriteupValidationError, process_writeup
 from tools.cli_utils import safe_terminal_text
+from tools.markdown_compatibility import adapt_markdown
 from tools.markdown_ingestion import (
     INVALID_NATIVE_FORMAT,
     SCHEMA_1_0_FORMAT,
@@ -20,8 +21,8 @@ from tools.markdown_ingestion import (
 )
 from tools.markdown_normalization import (
     export_import_json,
-    import_conventional_document,
-    redact_source_value,
+    NormalizedMarkdown,
+    presentation_metadata,
 )
 from tools.writeup_input import (
     WriteupInputChangedError,
@@ -228,10 +229,20 @@ def validate_writeup_cli(path: Path) -> int:
             if error.startswith(("File not found:", "Unable to read writeup:")):
                 error = "Unable to read writeup"
             print(f"  - {safe_terminal_text(error)}", file=sys.stderr)
+        _print_format_hint(errors)
         return 1
 
     print("Valid writeup.")
     return 0
+
+
+def _print_format_hint(errors: list[str]) -> None:
+    if "YAML Front Matter not found" in errors:
+        print(
+            "Native Schema 1.0 front matter is required. "
+            "For conventional Markdown, use 'ai-osf import-markdown <document>'.",
+            file=sys.stderr,
+        )
 
 
 def import_markdown_cli(
@@ -297,7 +308,8 @@ def import_markdown_cli(
         return 0
 
     try:
-        normalized = import_conventional_document(snapshot)
+        view = adapt_markdown(snapshot)
+        normalized = view.normalized
     except UnsupportedDocumentLayoutError as exc:
         print(f"ai-osf: error: {safe_terminal_text(str(exc))}", file=sys.stderr)
         return 1
@@ -312,6 +324,7 @@ def import_markdown_cli(
 
     if verbose:
         print(format_verbose_import(snapshot, normalized))
+        print(view.compatibility_summary())
         return 0
 
     print("Document format: Markdown")
@@ -363,7 +376,7 @@ def write_json_output(source: Path, output: Path, text: str) -> int:
     return 0
 
 
-def format_verbose_import(snapshot: DocumentSnapshot, normalized) -> str:
+def format_verbose_import(snapshot: DocumentSnapshot, normalized: NormalizedMarkdown) -> str:
     """Render a detailed, terminal-safe human inspection summary."""
     lines: list[str] = []
     lines.append("Document format: Markdown")
@@ -381,10 +394,9 @@ def format_verbose_import(snapshot: DocumentSnapshot, normalized) -> str:
     lines.append("")
     lines.append("Recognized metadata")
     if any(value for value in normalized.metadata.values()):
-        for key, value in normalized.metadata.items():
+        for key, value in presentation_metadata(normalized).items():
             if value:
-                shown = redact_source_value(value) if key == "source" else value
-                lines.append(f"  {key}: {safe_terminal_text(shown)}")
+                lines.append(f"  {key}: {safe_terminal_text(value)}")
     else:
         lines.append("  (none)")
 
@@ -480,6 +492,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"ai-osf: error: {safe_terminal_text(error)}",
                 file=sys.stderr,
             )
+            _print_format_hint(error.errors)
             return 1
 
     return 0
