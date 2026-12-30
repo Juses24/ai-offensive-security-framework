@@ -280,7 +280,13 @@ response = MockSecurityAgent().analyze(request)
 
 `AgentRequest` contains a bounded logical writeup identifier, one declared capability, bounded untrusted input text, and the writeup's declared verification status. `AgentResponse` contains proposal-only findings, logical evidence references, and warnings. It has no independent-verification field, and agent proposals do not modify AI-OSF findings or elevate declared evidence verification.
 
-The current `MockSecurityAgent` is deterministic and performs no external operations. It is for contract tests and local integration development only. Provider implementations must preserve source identity and provenance, reject malformed or over-limit input, emit no raw secret-bearing URLs, and remain separate from core parsing, classification, correlation, search, export, and schema validation. A future normalization layer will map external proposals only after explicit review; it is not implemented by this foundation.
+The `normalize_agent_payload` API accepts JSON text/bytes or a mapping with `format: "ai-osf-agent-result"` and `version: "1.0"`. Supported findings use `title`, optional `description`, `vulnerability_labels`, `severity`, `confidence`, `endpoints`, `evidence_references`, and `metadata`. Unknown fields are reported in `quarantined_fields`; they are not silently interpreted or promoted to AI-OSF evidence.
+
+Normalization returns existing `Finding` objects and attaches only supplied, integrity-checked `EvidenceItem` objects whose IDs or source locators match an evidence reference. External payload metadata and evidence text cannot create evidence or establish verification; `independently_reproduced` remains false. The result never adds an external URL or raw evidence content to ordinary exports.
+
+Use `AgentResultAdapter` to bind a provider-independent `Agent` implementation to the normalizer. The adapter verifies the response agent identity, request ID, and capability, then reuses `normalize_agent_response`. `normalize_agent_output` can alternatively accept an `AgentResponse`, JSON text/bytes, or a supported mapping directly. Adapters should keep provider SDK calls and network behavior outside the `agents` core contract and must treat every result as untrusted input.
+
+The current `MockSecurityAgent` is deterministic and performs no external operations. It is for contract tests and local integration development only. Provider implementations must preserve source identity and provenance, reject malformed or over-limit input, emit no raw secret-bearing URLs, and remain separate from core parsing, classification, correlation, search, export, and schema validation.
 
 ## Knowledge base
 
