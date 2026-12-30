@@ -135,6 +135,50 @@ def _json_depth(value: object, maximum: int = 32) -> int:
     return deepest
 
 
+
+def _validate_mapping_bounds(
+    value: object,
+    *,
+    maximum_nodes: int = 10_000,
+    maximum_text_chars: int = MAX_AGENT_INPUT_BYTES,
+) -> None:
+    """Bound total nodes and text in mappings before normalization."""
+    stack = [value]
+    seen_containers: set[int] = set()
+    node_count = 0
+    text_chars = 0
+
+    while stack:
+        current = stack.pop()
+        node_count += 1
+        if node_count > maximum_nodes:
+            raise ValueError("agent payload exceeds the complexity limit")
+
+        if type(current) is dict:
+            if id(current) in seen_containers:
+                raise ValueError("agent payload contains cyclic containers")
+            seen_containers.add(id(current))
+            node_count += len(current)
+            if node_count > maximum_nodes:
+                raise ValueError("agent payload exceeds the complexity limit")
+            for key, child in current.items():
+                if type(key) is not str:
+                    raise ValueError("agent payload keys must be strings")
+                text_chars += len(key)
+                stack.append(child)
+        elif type(current) is list:
+            if id(current) in seen_containers:
+                raise ValueError("agent payload contains cyclic containers")
+            seen_containers.add(id(current))
+            if node_count + len(current) > maximum_nodes:
+                raise ValueError("agent payload exceeds the complexity limit")
+            stack.extend(current)
+        elif type(current) is str:
+            text_chars += len(current)
+
+        if text_chars > maximum_text_chars:
+            raise ValueError("agent payload exceeds the text size limit")
+
 def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     result: dict[str, object] = {}
     for key, value in pairs:
@@ -161,6 +205,7 @@ def parse_agent_payload(payload: object) -> Mapping[str, object]:
         mapping = _exact_mapping(payload, "payload")
         if _json_depth(mapping) > 32:
             raise ValueError("agent payload exceeds the nesting limit")
+        _validate_mapping_bounds(mapping)
         return mapping
     else:
         raise ValueError("agent payload must be JSON bytes, text, or a mapping")
@@ -177,7 +222,9 @@ def parse_agent_payload(payload: object) -> Mapping[str, object]:
         raise ValueError("agent payload is malformed JSON") from error
     if _json_depth(parsed) > 32:
         raise ValueError("agent payload exceeds the nesting limit")
-    return _exact_mapping(parsed, "payload")
+    mapping = _exact_mapping(parsed, "payload")
+    _validate_mapping_bounds(mapping)
+    return mapping
 
 
 def _evidence_reference(value: EvidenceItem) -> tuple[str, ...]:
@@ -192,6 +239,7 @@ def _evidence_reference(value: EvidenceItem) -> tuple[str, ...]:
 def _match_evidence(
     references: tuple[str, ...],
     evidence_items: tuple[EvidenceItem, ...],
+    writeup_id: str,
 ) -> tuple[tuple[EvidenceItem, ...], tuple[str, ...]]:
     if not evidence_items:
         return (), tuple(
@@ -204,6 +252,7 @@ def _match_evidence(
     available = {
         reference: item
         for item in evidence_items
+        if item.source_reference.document_id == writeup_id
         for reference in _evidence_reference(item)
     }
     for reference in references:
@@ -412,7 +461,13 @@ def normalize_agent_payload(
             if method not in ALLOWED_AGENT_HTTP_METHODS:
                 raise ValueError("agent finding endpoint method is unsupported")
             path = _text(endpoint_map.get("path"), "endpoint path", 2048)
-            if not path.startswith("/"):
+            if (
+                not path.startswith("/")
+                or path.startswith("//")
+                or "?" in path
+                or "#" in path
+                or any(ord(char) <= 32 or ord(char) == 127 for char in path)
+            ):
                 raise ValueError("agent finding endpoint path is invalid")
             endpoints.append(Endpoint(method=method, path=path))
 
@@ -426,6 +481,7 @@ def normalize_agent_payload(
         matched_evidence, unresolved = _match_evidence(
             references,
             evidence_tuple,
+            writeup_id,
         )
         quarantined.extend(unresolved)
 

@@ -178,6 +178,25 @@ def test_normalize_payload_is_deterministic_and_preserves_evidence():
     assert "finding.metadata.provider_case_id" in first.quarantined_fields
 
 
+def test_normalizer_does_not_attach_evidence_from_another_writeup():
+    foreign_evidence = make_evidence("other-writeup-999")
+    payload = agent_payload()
+    payload["findings"][0]["evidence_references"] = [
+        foreign_evidence.evidence_id
+    ]
+
+    result = normalize_agent_payload(
+        payload,
+        evidence_items=(foreign_evidence,),
+    )
+
+    assert result.findings[0].evidence_items == []
+    assert (
+        f"unresolved_evidence_reference:{foreign_evidence.evidence_id}"
+        in result.quarantined_fields
+    )
+
+
 def test_normalize_payload_quarantines_unknown_fields_and_bad_references():
     payload = agent_payload()
     payload["unknown_top"] = {"raw": "not discarded silently"}
@@ -257,6 +276,18 @@ def test_normalized_finding_integrates_without_verification_escalation():
     assert "verification_by_ai_osf" in exported
 
 
+def test_normalizer_rejects_mapping_with_excessive_node_count():
+    payload = agent_payload()
+    payload["extra_data"] = ["item"] * 10_001
+
+    try:
+        normalize_agent_payload(payload)
+    except ValueError as error:
+        assert "complexity" in str(error)
+    else:
+        raise AssertionError("oversized mapping payload was accepted")
+
+
 def test_normalizer_rejects_cyclic_and_non_string_key_payloads():
     cyclic = agent_payload()
     cyclic["cycle"] = cyclic
@@ -302,16 +333,28 @@ def test_normalizer_rejects_invalid_endpoint_and_unicode():
     else:
         raise AssertionError("unsupported endpoint method was accepted")
 
-    invalid_path = agent_payload()
-    invalid_path["findings"][0]["endpoints"] = [
-        {"method": "GET", "path": "relative"}
+    invalid_paths = [
+        "relative",
+        "//evil.example/path",
+        "/api/users?token=secret",
+        "/api/users#fragment",
+        "/api/users with spaces",
+        "/api/users\nadmin",
     ]
-    try:
-        normalize_agent_payload(invalid_path)
-    except ValueError as error:
-        assert "path" in str(error)
-    else:
-        raise AssertionError("invalid endpoint path was accepted")
+
+    for path in invalid_paths:
+        invalid_path = agent_payload()
+        invalid_path["findings"][0]["endpoints"] = [
+            {"method": "GET", "path": path}
+        ]
+        try:
+            normalize_agent_payload(invalid_path)
+        except ValueError as error:
+            assert "path" in str(error).lower()
+        else:
+            raise AssertionError(
+                f"invalid endpoint path was accepted: {path!r}"
+            )
 
     surrogate = agent_payload()
     surrogate["findings"][0]["title"] = "\ud800"
