@@ -18,6 +18,7 @@ The project is under active development. It does not currently scan targets, run
 - [Quick start](#quick-start)
 - [Install](#install)
 - [Use the CLI](#use-the-cli)
+- [Markdown document ingestion](#markdown-document-ingestion)
 - [Use the Python API](#use-the-python-api)
 - [Knowledge base](#knowledge-base)
 - [Project layout](#project-layout)
@@ -31,6 +32,7 @@ The project is under active development. It does not currently scan targets, run
 | Area | Available now |
 |---|---|
 | Writeup input | Markdown files with YAML Front Matter |
+| Markdown ingestion | `ai-osf import-markdown` imports conventional Markdown documents without Schema 1.0 front matter |
 | Validation | 5 MiB raw input limit, required fields and types, endpoint method/path, severity, verification consistency, duplicate YAML key rejection, UTF-8/read errors |
 | Extraction | Vulnerability labels, affected endpoints, severity, impact, evidence, verification state, confidence, and source URL |
 | Evidence provenance | Stable evidence IDs, source-section locators, source-document and content SHA-256 digests; optional explicit origin, observation time, review and evidence verification state |
@@ -142,6 +144,7 @@ ai-osf --version
 |---|---|---|
 | `ai-osf process <writeup> [--case-evidence FACT]` | Validate, parse, extract, and classify a writeup | `0` on success; non-zero on validation or input failure |
 | `ai-osf validate <writeup>` | Run Schema 1.0 validation only | `0` for valid input; non-zero for invalid or inaccessible input |
+| `ai-osf import-markdown <writeup>` | Import a conventional Markdown document and print a summary | `0` on success; non-zero for unreadable input, unsupported layout, or invalid native Schema 1.0 front matter |
 | `ai-osf --help` | Display commands and options | `0` |
 | `ai-osf --version` | Display the installed version | `0` |
 | `python -m tools.ai_osf <command>` | Run the CLI from a source checkout | Same exit behavior as the installed command |
@@ -171,6 +174,205 @@ ai-osf validate knowledge/writeups/hackerone/nextcloud-out-of-office-bola.md
 The `validate` command reuses the Schema 1.0 validator and does not extract or classify findings. Valid writeups print a concise success message; invalid or unreadable files return a non-zero status with diagnostics that do not echo the file path or writeup content. Inputs larger than 5 MiB are rejected. The standalone `python -m tools.writeup_validator` command remains available.
 
 The processing command prints finding fields, source-report classifications, Knowledge Base suggestions, and related concepts. It omits external evidence URLs from normal CLI output because URLs can contain credentials or tokens; the full reference remains available on the Python result. Validation errors are reported in the terminal and return a non-zero exit status.
+
+## Markdown document ingestion
+
+AI-OSF can import conventional Markdown documents that do not use native Schema 1.0 front matter. The import is offline and deterministic: it reads the local file with the existing 5 MiB input limit, never modifies the source, and never executes or evaluates document content.
+
+Supported formatting structures:
+
+- ATX headings (`#` to `######`).
+- Numbered headings, but only when the document starts with a numbered heading; ordinary numbered list items (for example `1. First checklist item.`) remain list content.
+- Metadata tables (`| Field | Value |` with recognized field names).
+- Bold key-value metadata, including list-prefixed and inline-code-formatted keys.
+- Plain key-value metadata, including list-prefixed and inline-code-formatted keys.
+- Bullet lists, numbered list items, standard paragraphs.
+- Fenced code blocks, which are preserved as opaque content.
+
+Recognized administrative metadata keys: `id`, `title`, `author`, `date`, `source`, `version`, plus optional `component` and `product`. Accepted aliases (case-insensitive, whitespace-insensitive):
+
+- `id`: id, document id, report id, record id, doc id
+- `title`: title, document title, report title, doc title
+- `author`: author, author name, prepared by, written by
+- `date`: date, document date, report date, creation date, created at
+- `source`: source, source attribution, reference, origin
+- `version`: version, document version, report version, doc version, revision
+- `component`: component
+- `product`: product
+
+A document identifier embedded in a heading is recognized separately, for example `# REPORT.md — DOC-002: Documentation Review` yields `Document ID: DOC-002` and a normalized document title of `Documentation Review`. The original heading text is preserved as the original document title. When an explicitly declared identifier (for example via `Report ID: DOC-002`) disagrees with an identifier embedded in a heading, the explicitly declared identifier is selected and a conflict warning (`Conflicting document identifiers: id`) is reported; the conflicting field is listed in `conflicting_fields`. Identical identifiers do not produce a conflict.
+
+Duplicate metadata keys and conflicting values are reported as warnings. Conflicting value details are not printed to avoid exposing raw values; the first declared value is kept.
+
+Keys may use an ASCII or full-width colon (`:` or `：`); table labels may use bold or inline code. Heading identifiers accept an en dash or em dash as well as a hyphen. An explicitly empty ID stays empty even when the heading contains an ID. Empty optional declarations such as `Component:` are also reported. Unrecognized key-value declarations and table rows in eligible contexts stay in the body; the warning reports their count, not their labels or values.
+
+Metadata lines and tables are recognized before the first heading, directly under that first heading, and in document-level `Metadata` or `Summary` sections (including `Document Metadata` and `Report Summary`). A document-level section has no parent or has the first heading as its immediate parent. The nearest preceding shallower heading determines the parent, even when heading levels are skipped. A `Summary` under `Example` and a later repetition of the document title do not gain special treatment. Their text is preserved, and recognition resumes at the next eligible section.
+
+Compact output omits source metadata values. Verbose and JSON output redact nonempty source metadata as `[REDACTED]`; the normalized data retains the original value. This field-specific redaction does not screen other metadata or headings for secrets.
+
+Example synthetic document (save as `status.md`):
+
+```markdown
+# Project Status Report
+
+| Field | Value |
+|-------|-------|
+| Document ID | DOC-001 |
+| Author | Example Author |
+| Version | 1.0 |
+
+## Summary
+
+This is a synthetic document used for parser verification.
+```
+
+Command usage:
+
+```bash
+python -m tools.ai_osf import-markdown status.md
+# or
+ai-osf import-markdown status.md
+```
+
+Additional output options:
+
+```bash
+python -m tools.ai_osf import-markdown status.md --verbose
+python -m tools.ai_osf import-markdown status.md --json
+python -m tools.ai_osf import-markdown status.md --json --output result.json
+```
+
+`--verbose` and `--json` are mutually exclusive. `--output` requires `--json` and an existing parent directory. It publishes the completed UTF-8 JSON file using an exclusive hard link on the destination filesystem, leaving stdout empty. Existing destinations, including the source document, are rejected.
+
+Compact output (default):
+
+```text
+Document format: Markdown
+Document title: Project Status Report
+Metadata fields recognized: 3
+Sections preserved: 2
+Warnings: 0
+Missing metadata: date, source
+Import mode: Read-only
+```
+
+Verbose output adds a readable inspection summary:
+
+```text
+Document format: Markdown
+Document title: Project Status Report
+Original document title: Project Status Report
+Document ID: DOC-001
+
+Recognized metadata
+  id: DOC-001
+  author: Example Author
+  version: 1.0
+
+Empty metadata
+  (none)
+
+Missing metadata
+  date, source
+
+Duplicate fields
+  (none)
+
+Conflicting fields
+  (none)
+
+Sections
+  1. Project Status Report (level 1)
+  2. Summary (level 2)
+
+Total sections: 2
+
+Warnings: 0
+
+Document size: 205 bytes
+Source SHA-256: 2c0b65a4538596cf4470fa9c562efbf7d2d559c511fe0a067be4f518a47e8182
+Import mode: Read-only
+Document model: WriteupDocument (structurally compatible)
+Native Schema 1.0 validation: not applicable to conventional Markdown
+Supply missing administrative fields: date, source
+Heading-derived fields: title
+Absent native top-level fields: classification, confidence, intelligence, research, schema_version, severity, source, target, verification
+```
+
+JSON output (`--json`) prints one deterministic JSON object (no other messages) and supports `--output result.json` to write it to a new file (the file must not already exist, and must not be the source document):
+
+```json
+{
+  "conflicting_fields": [],
+  "document": {
+    "id": "DOC-001",
+    "original_title": "Project Status Report",
+    "title": "Project Status Report"
+  },
+  "duplicate_fields": [],
+  "empty_metadata": [],
+  "format": "ai-osf-markdown-import",
+  "format_version": "1.0",
+  "metadata": {
+    "author": "Example Author",
+    "id": "DOC-001",
+    "version": "1.0"
+  },
+  "missing_metadata": [
+    "date",
+    "source"
+  ],
+  "sections": [
+    {
+      "level": 1,
+      "title": "Project Status Report"
+    },
+    {
+      "level": 2,
+      "title": "Summary"
+    }
+  ],
+  "supported": true,
+  "warnings": []
+}
+```
+
+A document with no supported metadata fields reports the warning
+`No supported metadata fields were recognized. Document sections were preserved.`
+
+Native Schema 1.0 documents also support `--json`. Their response uses the same envelope with `document_format: "schema_1_0"` and `validation: {"valid": true}`; the document is validated, not normalized or processed. Invalid native documents, unsupported layouts, and unreadable inputs produce no JSON on stdout and return a non-zero exit code.
+
+### Inspect a conventional document in Python
+
+```python
+from pathlib import Path
+from tools.markdown_compatibility import adapt_markdown
+from tools.markdown_ingestion import load_document
+
+view = adapt_markdown(load_document(Path("status.md")))
+document = view.document  # tools.writeup_parser.WriteupDocument
+print(view.compatibility_summary())  # field names, not source values
+```
+
+`document.metadata` contains the selected administrative values, including a title and identifier when available. `view.normalized` retains the first heading title, ordered sections and levels, and identifies heading-derived fields separately from declarations. Repeated declarations retain their first value in the projection. All declarations, unknown fields, and opaque code blocks remain in `document.body`, the complete decoded source including original line endings.
+
+`view.source` holds the input bytes and their SHA-256. The projected document has no digest of its own. Attribution is a source declaration; neither import nor the digest verifies it.
+
+`--verbose` reports missing or empty administrative fields, repeated or conflicting declarations, and gaps relative to the native validator's required top-level fields and types. For example, a conventional `Source:` string is preserved, not expanded into a native source mapping. Structural compatibility means the data fits `WriteupDocument`; it does not establish Schema 1.0 validity. Only native input follows native validation. Compact and JSON output retain their existing formats.
+
+Limitations:
+
+- Arbitrary Markdown is not supported; a document with no headings, metadata, lists, tables, or code blocks is rejected as unsupported.
+- Numbered list items are treated as list content unless the document starts with a numbered heading.
+- A document that begins with `---` is treated as an attempted native Schema 1.0 front matter block.
+- The import does not create Schema 1.0 front matter and does not validate imported metadata against Schema 1.0.
+- Fenced code blocks are preserved verbatim and never executed.
+- Unknown sections are preserved without interpretation.
+- Normalized section content is stored as lines; the source file is never modified.
+
+Compatibility with Schema 1.0: import validates native front matter using the existing validator. Use `process` separately for classification. Existing commands and Python APIs are unchanged.
+
+When `validate` or `process` cannot find native front matter, it returns a failure and suggests `ai-osf import-markdown <document>` for inspecting conventional Markdown.
 
 ## Use the Python API
 
@@ -329,6 +531,8 @@ When adding research, retain source attribution, distinguish author-reported fro
 ├── tests/                        # Automated test suite
 ├── tools/
 │   ├── ai_osf.py                 # CLI entry point
+│   ├── markdown_ingestion.py   # Bounded input reading and format detection
+│   ├── markdown_normalization.py # Conventional Markdown structure normalization
 │   ├── finding_extractor.py
 │   ├── writeup_parser.py
 │   └── writeup_validator.py
