@@ -9,11 +9,14 @@ description = "A deterministic framework for processing security writeups."
 requires-python = ">=3.11,<3.16"
 dependencies = ["PyYAML==6.0.5"]
 
+[project.optional-dependencies]
+web = ["fastapi>=0.115,<1.0", "uvicorn>=0.30,<1.0"]
+
 [project.scripts]
 ai-osf = "tools.ai_osf:main"
 
 [tool.setuptools]
-packages = ["agents", "core", "tools"]
+packages = ["agents", "api", "api.routes", "core", "tools"]
 
 [dependency-groups]
 dev = ["pytest==9.2.0"]

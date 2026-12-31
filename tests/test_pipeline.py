@@ -305,3 +305,47 @@ def test_pipeline_rejects_oversized_invalid_utf8_before_decoding(tmp_path):
     assert exc_info.value.errors == [
         f"Writeup exceeds maximum input size of {MAX_WRITEUP_SIZE_BYTES} bytes"
     ]
+
+
+def test_pipeline_processes_writeup_bytes(tmp_path):
+    from core.pipeline import process_writeup_bytes
+
+    path = create_test_writeup(tmp_path)
+    source_bytes = path.read_bytes()
+
+    result = process_writeup_bytes(source_bytes, path=path)
+
+    assert result.finding.writeup_id == "pipeline-test-001"
+    assert result.finding.vulnerabilities == ["BOLA", "IDOR"]
+    assert result.document.source_sha256 == hashlib.sha256(
+        source_bytes
+    ).hexdigest()
+
+
+def test_pipeline_bytes_matches_file_processing(tmp_path):
+    from core.pipeline import process_writeup_bytes
+
+    path = create_test_writeup(tmp_path)
+    source_bytes = path.read_bytes()
+
+    file_result = process_writeup(path)
+    bytes_result = process_writeup_bytes(source_bytes, path=path)
+
+    assert bytes_result.finding == file_result.finding
+    assert bytes_result.classification == file_result.classification
+    assert bytes_result.document.metadata == file_result.document.metadata
+    assert bytes_result.document.body == file_result.document.body
+
+
+def test_pipeline_bytes_rejects_oversized_input(tmp_path):
+    from core.pipeline import process_writeup_bytes
+
+    path = tmp_path / "in-memory-writeup.md"
+    source_bytes = b"x" * (MAX_WRITEUP_SIZE_BYTES + 1)
+
+    with pytest.raises(WriteupValidationError) as exc_info:
+        process_writeup_bytes(source_bytes, path=path)
+
+    assert exc_info.value.errors == [
+        f"Writeup exceeds maximum input size of {MAX_WRITEUP_SIZE_BYTES} bytes"
+    ]
