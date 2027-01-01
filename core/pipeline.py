@@ -35,26 +35,13 @@ class PipelineResult:
     classification: ClassificationResult
 
 
-def process_writeup(
-    path: Path,
+def process_writeup_bytes(
+    source_bytes: bytes,
     *,
+    path: Path,
     case_evidence: set[str] | frozenset[str] | tuple[str, ...] = (),
 ) -> PipelineResult:
-    """
-    Process a Markdown writeup through the AI-OSF pipeline.
-
-    Validates the writeup before parsing, extraction and
-    classification.
-    """
-
-    try:
-        source_bytes = read_writeup_bytes(path)
-    except (WriteupInputTooLargeError, WriteupInputChangedError) as exc:
-        raise WriteupValidationError([str(exc)]) from exc
-    except OSError:
-        if not path.is_file():
-            raise WriteupValidationError(["File not found"])
-        raise WriteupValidationError(["Unable to read writeup"])
+    """Process a Markdown writeup supplied as bytes."""
 
     errors = validate_writeup(path, source_bytes=source_bytes)
 
@@ -62,7 +49,6 @@ def process_writeup(
         raise WriteupValidationError(errors)
 
     document = parse_writeup(path, source_bytes=source_bytes)
-
     finding = extract_finding(document)
 
     classification = classify_finding(
@@ -75,4 +61,27 @@ def process_writeup(
         document=document,
         finding=finding,
         classification=classification,
+    )
+
+
+def process_writeup(
+    path: Path,
+    *,
+    case_evidence: set[str] | frozenset[str] | tuple[str, ...] = (),
+) -> PipelineResult:
+    """Process a Markdown writeup from disk using a stable byte snapshot."""
+
+    try:
+        source_bytes = read_writeup_bytes(path)
+    except (WriteupInputTooLargeError, WriteupInputChangedError) as exc:
+        raise WriteupValidationError([str(exc)]) from exc
+    except OSError:
+        if not path.is_file():
+            raise WriteupValidationError(["File not found"])
+        raise WriteupValidationError(["Unable to read writeup"])
+
+    return process_writeup_bytes(
+        source_bytes,
+        path=path,
+        case_evidence=case_evidence,
     )
