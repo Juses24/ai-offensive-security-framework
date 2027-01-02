@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from api.middleware import RequestBodyLimitMiddleware
 from api.routes.writeups import router as writeups_router
 
 
@@ -18,6 +19,7 @@ def create_app() -> FastAPI:
         """Return the API health status."""
         return {"status": "ok"}
 
+    app.add_middleware(RequestBodyLimitMiddleware)
     app.include_router(writeups_router)
 
     return app
